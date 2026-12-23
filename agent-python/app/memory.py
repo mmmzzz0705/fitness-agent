@@ -5,9 +5,11 @@ P0 调整：
 - 事实记忆改为「可覆盖」：抽取时传入已有事实，冲突/过时项通过 remove_fact_ids 删除
 - 检索时过滤与画像重复的旧事实；画像在 prompt 中标注为权威
 - 所有同步 IO（pymysql / httpx）放入线程池，避免阻塞 FastAPI 事件循环
+- 异常处理分类：可降级失败记 warning 并继续，整体抽取失败记 exception，不再静默吞掉
 """
 import asyncio
 import json
+import logging
 import re
 from datetime import date
 
@@ -16,6 +18,8 @@ from langchain_openai import ChatOpenAI
 
 from . import db, rag, spring_client
 from .config import settings
+
+logger = logging.getLogger(__name__)
 
 EXTRACT_PROMPT = """你是用户记忆抽取器。输入包含：本轮对话、用户当前画像、已有事实记忆列表（含 id）。
 只输出 JSON：
@@ -47,10 +51,12 @@ FIELD_MAP = {
 
 
 def get_profile(user_id: int) -> dict:
+    """读取用户画像。失败时降级为「暂无画像」，不阻断对话。"""
     try:
         data = spring_client.get(f"/internal/users/{user_id}/profile")
         return data or {}
-    except Exception:
+    except Exception:  # noqa: BLE001 - 可降级：画像缺失时 Agent 仍可作答
+        logger.warning("load profile failed, fallback to empty: user_id=%s", user_id, exc_info=True)
         return {}
 
 
@@ -94,8 +100,9 @@ def format_profile(profile: dict) -> str:
         if key == "birthYear":
             try:
                 v = f"{v}（约 {date.today().year - int(v)} 岁）"
-            except Exception:
-                pass
+            except (TypeError, ValueError):
+                # 出生年份不是数字时保留原值展示，不影响其余画像字段
+                logger.debug("invalid birthYear in profile, keep raw value: birthYear=%r", v)
         lines.append(f"- {label}：{v}")
     return "\n".join(lines) if lines else "暂无（用户尚未填写画像）"
 
@@ -118,20 +125,21 @@ def _redundant(fact: dict, profile: dict) -> bool:
 
 
 def retrieve_memories(user_id: int, query: str, profile: dict | None = None) -> list[str]:
+    """检索事实记忆与语义记忆。任一来源失败时降级，保留其余来源。"""
     memories: list[str] = []
     try:
         for m in db.list_memories(user_id, 10):
             if _redundant(m, profile or {}):
                 continue
             memories.append(f"[{m['memory_type']}] {m['content']}")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - 可降级：事实记忆不可用时仍有画像与语义记忆
+        logger.warning("load fact memories failed, continue without them: user_id=%s", user_id, exc_info=True)
     try:
         for s in rag.search_user_memories(user_id, query, 3):
             if s not in memories:
                 memories.append(f"[摘要] {s}")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - 可降级：语义检索不可用时仍有画像与事实记忆
+        logger.warning("search semantic memories failed, continue without them: user_id=%s", user_id, exc_info=True)
     return memories
 
 
@@ -164,14 +172,25 @@ async def extract_and_store(user_id: int, conversation_id: int, user_text: str,
         text = resp.content if isinstance(resp.content, str) else str(resp.content)
         m = re.search(r"\{.*\}", text, re.S)
         if not m:
+            logger.warning("memory extract skipped: no JSON object in LLM output: user_id=%s conv_id=%s",
+                           user_id, conversation_id)
             return
-        data = json.loads(m.group(0))
+        try:
+            data = json.loads(m.group(0))
+        except json.JSONDecodeError:
+            logger.warning("memory extract skipped: invalid JSON from LLM: user_id=%s conv_id=%s",
+                           user_id, conversation_id, exc_info=True)
+            return
+        if not isinstance(data, dict):
+            logger.warning("memory extract skipped: LLM output is not a JSON object: user_id=%s conv_id=%s",
+                           user_id, conversation_id)
+            return
 
         for fid in data.get("remove_fact_ids") or []:
             try:
                 await asyncio.to_thread(db.delete_memory_row, user_id, int(fid))
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - 单条失败不影响其余抽取结果
+                logger.warning("remove fact failed: user_id=%s fact_id=%s", user_id, fid, exc_info=True)
 
         for fact in data.get("facts") or []:
             content = (fact.get("content") or "").strip()
@@ -181,21 +200,23 @@ async def extract_and_store(user_id: int, conversation_id: int, user_text: str,
                 await asyncio.to_thread(
                     db.add_memory_row, user_id, fact.get("type") or "FACT", content,
                     int(fact.get("importance") or 3), source_message_id)
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - 单条失败不影响其余抽取结果
+                logger.warning("add fact failed: user_id=%s type=%s", user_id, fact.get("type"), exc_info=True)
 
         updates = data.get("profile_updates") or {}
         if updates:
             try:
                 await asyncio.to_thread(update_profile, user_id, updates)
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - 画像更新失败不阻塞其余记忆写入
+                logger.warning("update profile failed: user_id=%s fields=%s",
+                               user_id, sorted(updates) if isinstance(updates, dict) else type(updates).__name__,
+                               exc_info=True)
 
         summary = (data.get("summary") or "").strip()
         if summary:
             try:
                 await asyncio.to_thread(rag.add_user_memory, user_id, summary)
-            except Exception:
-                pass
-    except Exception as e:  # noqa: BLE001
-        print("memory extract failed:", e)
+            except Exception:  # noqa: BLE001 - 语义摘要失败不影响已写入的事实
+                logger.warning("save semantic memory failed: user_id=%s", user_id, exc_info=True)
+    except Exception:  # noqa: BLE001 - 后台抽取任务：整体失败只记日志，不影响对话主流程
+        logger.exception("memory extract failed: user_id=%s conv_id=%s", user_id, conversation_id)
