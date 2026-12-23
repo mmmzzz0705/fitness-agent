@@ -5,6 +5,7 @@
         <h2 style="font-size: 20px; margin: 0">动作库</h2>
         <div class="muted">共 {{ total }} 个动作</div>
       </div>
+      <button class="btn" @click="openCreate">＋ 新建动作</button>
     </div>
 
     <div class="panel" style="padding: 14px 16px">
@@ -73,13 +74,47 @@
         <div v-if="detail.instructions" class="instructions">{{ detail.instructions }}</div>
       </div>
     </div>
+
+    <!-- 新建自定义动作 -->
+    <div v-if="showCreate" class="modal-mask" @click.self="showCreate = false">
+      <div class="modal" style="width: 560px">
+        <div class="row between" style="margin-bottom: 14px">
+          <b style="font-size: 16px">新建动作</b>
+          <button class="btn sm ghost" @click="showCreate = false">取消</button>
+        </div>
+        <div class="row" style="gap: 10px">
+          <input class="input grow" v-model="newEx.name" placeholder="动作名称（必填），如 坐姿绳索划船" />
+        </div>
+        <div class="row" style="gap: 10px; margin-top: 10px">
+          <select class="input" style="flex: 1" v-model="newEx.bodyPart" @change="onBodyChange">
+            <option v-for="b in BODY_PART_LIST" :key="b" :value="b">{{ b }}</option>
+          </select>
+          <select class="input" style="flex: 1" v-model="newEx.subMuscle">
+            <option v-for="s in BODY_PARTS[newEx.bodyPart]" :key="s" :value="s">{{ s }}</option>
+          </select>
+          <select class="input" style="flex: 1" v-model="newEx.equipment">
+            <option v-for="e in EQUIPMENT_LIST" :key="e" :value="e">{{ e }}</option>
+          </select>
+        </div>
+        <textarea
+          class="input"
+          style="width: 100%; height: 120px; padding: 10px 12px; margin-top: 10px; resize: vertical; line-height: 1.6"
+          v-model="newEx.instructions"
+          placeholder="动作要领（可选，每行一步）"
+        ></textarea>
+        <div class="row" style="justify-content: flex-end; margin-top: 14px">
+          <button class="btn" :disabled="creating" @click="saveCustom">{{ creating ? '保存中...' : '保存动作' }}</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { listExercises } from '../api/exercise'
+import { ref, reactive, onMounted } from 'vue'
+import { listExercises, createExercise } from '../api/exercise'
 import { BODY_PARTS, BODY_PART_LIST, EQUIPMENT_LIST } from '../constants'
+import { toast } from '../utils/toast'
 
 const list = ref([])
 const total = ref(0)
@@ -91,6 +126,42 @@ const subMuscle = ref('')
 const equipment = ref('')
 const detail = ref(null)
 const loading = ref(true)
+const showCreate = ref(false)
+const creating = ref(false)
+const newEx = reactive({ name: '', bodyPart: '胸', subMuscle: '中胸', equipment: '徒手', instructions: '' })
+
+function openCreate() {
+  Object.assign(newEx, { name: '', bodyPart: '胸', subMuscle: '中胸', equipment: '徒手', instructions: '' })
+  showCreate.value = true
+}
+
+function onBodyChange() {
+  newEx.subMuscle = BODY_PARTS[newEx.bodyPart]?.[0] || ''
+}
+
+async function saveCustom() {
+  if (!newEx.name.trim()) {
+    toast('请填写动作名称', 'error')
+    return
+  }
+  creating.value = true
+  try {
+    await createExercise({
+      name: newEx.name.trim(),
+      primaryMuscle: newEx.subMuscle || newEx.bodyPart,
+      bodyPart: newEx.bodyPart,
+      subMuscle: newEx.subMuscle || null,
+      equipment: newEx.equipment,
+      category: 'strength',
+      instructions: newEx.instructions || null,
+    })
+    toast('已创建自定义动作', 'success')
+    showCreate.value = false
+    await search(1)
+  } finally {
+    creating.value = false
+  }
+}
 
 function selectBody(b) {
   bodyPart.value = b

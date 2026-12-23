@@ -10,7 +10,8 @@ services:
       - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./docs/sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - ./docs/sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ./docs/sql/data_exercises_zh.sql:/docker-entrypoint-initdb.d/02_exercises.sql
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -35,8 +36,57 @@ services:
     volumes:
       - qdrant-data:/qdrant/storage
 
+  backend:
+    build: ./backend-spring
+    container_name: fitness-backend
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/fitness?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      FITNESS_AGENT_BASE_URL: http://agent:8000
+      FITNESS_INTERNAL_TOKEN: ${INTERNAL_TOKEN:-fitness-internal-token-change-me}
+      FITNESS_JWT_SECRET: ${JWT_SECRET:-fitness-agent-jwt-secret-change-me-in-production-0123456789}
+    ports:
+      - "8080:8080"
+
+  agent:
+    build: ./agent-python
+    container_name: fitness-agent
+    depends_on:
+      - backend
+    environment:
+      SPRING_BASE_URL: http://backend:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-fitness-internal-token-change-me}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root123
+      MYSQL_DB: fitness
+      QDRANT_URL: http://qdrant:6333
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_EMBED_MODEL: bge-m3
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-flash}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend-vue
+    container_name: fitness-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8088:80"
+
 # Ollama 使用本机已安装实例（默认 11434），不放进 compose。
-# 启动前先运行：ollama serve  且已拉取 embedding 模型（如 ollama pull bge-m3）
+# 启动前先运行：ollama serve 且已拉取 embedding 模型（如 ollama pull bge-m3）
+# 首次全栈启动后需构建向量库：docker compose exec agent python -c "..." 或在宿主机执行 scripts/build_rag.py
 
 volumes:
   mysql-data:

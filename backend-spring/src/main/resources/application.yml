@@ -15,6 +15,19 @@ spring:
       port: 6380
   jackson:
     time-zone: Asia/Shanghai
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+
+logging:
+  pattern:
+    level: "%5p [%X{traceId:-}]"
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
 
 mybatis-plus:
   configuration:

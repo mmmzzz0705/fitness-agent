@@ -1,17 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Login from '../views/Login.vue'
-import Register from '../views/Register.vue'
-import Layout from '../views/Layout.vue'
-import Home from '../views/Home.vue'
-import WorkoutList from '../views/WorkoutList.vue'
-import WorkoutDetail from '../views/WorkoutDetail.vue'
-import Exercises from '../views/Exercises.vue'
-import Plans from '../views/Plans.vue'
-import Diet from '../views/Diet.vue'
-import Metrics from '../views/Metrics.vue'
-import Stats from '../views/Stats.vue'
-import Coach from '../views/Coach.vue'
-import NotFound from '../views/NotFound.vue'
+
+const Login = () => import('../views/Login.vue')
+const Register = () => import('../views/Register.vue')
+const Layout = () => import('../views/Layout.vue')
+const Home = () => import('../views/Home.vue')
+const WorkoutList = () => import('../views/WorkoutList.vue')
+const WorkoutDetail = () => import('../views/WorkoutDetail.vue')
+const Exercises = () => import('../views/Exercises.vue')
+const Plans = () => import('../views/Plans.vue')
+const Diet = () => import('../views/Diet.vue')
+const Metrics = () => import('../views/Metrics.vue')
+const Stats = () => import('../views/Stats.vue')
+const Coach = () => import('../views/Coach.vue')
+const NotFound = () => import('../views/NotFound.vue')
 
 const routes = [
   { path: '/login', component: Login },

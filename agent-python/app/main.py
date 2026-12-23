@@ -128,6 +128,10 @@ async def chat(req: ChatRequest, request: Request):
         for m in history
         if m["role"] in ("USER", "ASSISTANT") and m["content"]
     ]
+    # 控制上下文成本：只带最近 12 条消息（约 6 轮），更早的由长期记忆（画像/事实/语义摘要）承载
+    MAX_HISTORY_MESSAGES = 12
+    if len(lc_messages) > MAX_HISTORY_MESSAGES:
+        lc_messages = lc_messages[-MAX_HISTORY_MESSAGES:]
 
     # 加载长期记忆：结构化画像 + 事实记忆 + 语义记忆检索
     profile = await asyncio.to_thread(memory.get_profile, req.user_id)

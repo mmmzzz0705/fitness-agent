@@ -28,7 +28,23 @@ fitness-agent/
 
 ## 启动
 
-### 1. 中间件
+### 方式一：全栈 Docker（一键起）
+
+在项目根目录建 `.env`（至少填 `LLM_API_KEY`，可选 `LLM_MODEL`、`LLM_BASE_URL`、`OLLAMA_BASE_URL`），然后：
+
+```bash
+docker compose up -d --build
+```
+
+- 前端 http://localhost:8088（nginx 反代 `/api` 并支持 SSE）
+- 后端 http://localhost:8080（Swagger: http://localhost:8080/swagger-ui.html）
+- Agent http://localhost:8000
+- 首次启动 MySQL 自动导入 17 张表 + 1324 个动作；Flyway 自动执行 `V2__seed_foods` 灌入食物库
+- 宿主机 Ollama 需运行 `ollama serve` 并已 `ollama pull bge-m3`，容器通过 `host.docker.internal:11434` 访问
+- 向量库需在首次启动后构建：在宿主机 `cd agent-python && .venv/Scripts/python.exe ../scripts/build_rag.py`（`.env` 里 `QDRANT_URL=http://localhost:6333`）
+- 演示数据：`agent-python/.venv/Scripts/python.exe scripts/seed_demo.py`
+
+### 方式二：本地开发（三个终端）
 
 ```bash
 docker compose up -d
@@ -188,6 +204,23 @@ cd agent-python
 | M2 | 训练计划 + 饮食记录 + 身体指标 | ✅ |
 | M3 | Python Agent：工具调用 + SSE 流式 + 教练页 | ✅ |
 | M4 | 多 Agent 编排 + 长期记忆 + RAG | ✅ |
+| P1 | 工程化：全栈 Docker / Flyway / Swagger / traceId / 测试 + CI / 上下文裁剪 / 前端拆包 / 日历视图 / 自定义动作 | ✅ |
+
+## 测试与 CI
+
+```bash
+cd backend-spring && mvn test          # 后端单元测试（WorkoutService / 1RM 估算）
+cd agent-python && .venv/Scripts/python.exe -m pytest tests -q   # Python 测试（路由解析 / 动作分类）
+cd frontend-vue && npm run build       # 前端构建
+```
+
+GitHub Actions：`.github/workflows/ci.yml` 在 push / PR 时跑上述三项。
+
+## 其它
+
+- 数据库迁移：Flyway（`backend-spring/src/main/resources/db/migration`），已有库自动 baseline，新迁移用 `V3__xxx.sql`
+- 日志：每请求 `X-Trace-Id` 响应头 + 日志 `[traceId]`，异常统一记录堆栈
+- 接口文档：http://localhost:8080/swagger-ui.html
 | M3 | Python Agent：工具调用 + SSE | 待做 |
 | M4 | 多 Agent 编排 + 长期记忆 + RAG | 待做 |
 | M5 | 种子数据 + 部署 + 文档 | 待做 |
