@@ -6,8 +6,16 @@ import com.fitness.common.BusinessException;
 import com.fitness.common.PageVO;
 import com.fitness.exercise.Exercise;
 import com.fitness.exercise.ExerciseMapper;
+import com.fitness.plan.PlanDay;
+import com.fitness.plan.PlanDayMapper;
+import com.fitness.plan.PlanExercise;
+import com.fitness.plan.PlanExerciseMapper;
+import com.fitness.plan.TrainingPlan;
+import com.fitness.plan.TrainingPlanMapper;
 import com.fitness.workout.dto.AddSetRequest;
 import com.fitness.workout.dto.CreateWorkoutRequest;
+import com.fitness.workout.dto.PlanDayTargetsVO;
+import com.fitness.workout.dto.PlanTargetVO;
 import com.fitness.workout.dto.SetVO;
 import com.fitness.workout.dto.UpdateSetRequest;
 import com.fitness.workout.dto.UpdateWorkoutRequest;
@@ -30,11 +38,19 @@ public class WorkoutService {
     private final WorkoutSessionMapper sessionMapper;
     private final WorkoutSetMapper setMapper;
     private final ExerciseMapper exerciseMapper;
+    private final TrainingPlanMapper planMapper;
+    private final PlanDayMapper planDayMapper;
+    private final PlanExerciseMapper planExerciseMapper;
 
-    public WorkoutService(WorkoutSessionMapper sessionMapper, WorkoutSetMapper setMapper, ExerciseMapper exerciseMapper) {
+    public WorkoutService(WorkoutSessionMapper sessionMapper, WorkoutSetMapper setMapper,
+                          ExerciseMapper exerciseMapper, TrainingPlanMapper planMapper,
+                          PlanDayMapper planDayMapper, PlanExerciseMapper planExerciseMapper) {
         this.sessionMapper = sessionMapper;
         this.setMapper = setMapper;
         this.exerciseMapper = exerciseMapper;
+        this.planMapper = planMapper;
+        this.planDayMapper = planDayMapper;
+        this.planExerciseMapper = planExerciseMapper;
     }
 
     public WorkoutSession create(Long userId, CreateWorkoutRequest req) {
@@ -70,7 +86,63 @@ public class WorkoutService {
         List<SetVO> vos = sets.stream()
                 .map(ws -> toVO(ws, exMap.get(ws.getExerciseId())))
                 .collect(Collectors.toList());
-        return new WorkoutDetailVO(s, vos);
+        return new WorkoutDetailVO(s, vos, loadPlanDay(s.getPlanDayId()));
+    }
+
+    /** 按计划某一天开始训练：创建 session 并关联 plan_day_id，前端据 planDay 预填目标动作 */
+    public WorkoutSession createFromPlan(Long userId, Long planId, Long dayId) {
+        TrainingPlan plan = planMapper.selectById(planId);
+        if (plan == null) {
+            throw new BusinessException(404, "计划不存在");
+        }
+        if (!userId.equals(plan.getUserId())) {
+            throw new BusinessException(403, "无权访问该计划");
+        }
+        PlanDay day = planDayMapper.selectById(dayId);
+        if (day == null || !planId.equals(day.getPlanId())) {
+            throw new BusinessException(404, "计划中的这一天不存在");
+        }
+        WorkoutSession s = new WorkoutSession();
+        s.setUserId(userId);
+        String title = day.getTitle() == null || day.getTitle().isBlank() ? "训练" : day.getTitle();
+        s.setName(plan.getName() + " · " + title);
+        s.setPlanDayId(day.getId());
+        s.setStartedAt(LocalDateTime.now());
+        s.setStatus("IN_PROGRESS");
+        sessionMapper.insert(s);
+        return s;
+    }
+
+    /** 各动作最近一次训练的成绩 */
+    public List<Map<String, Object>> lastSets(Long userId, List<Long> exerciseIds) {
+        if (exerciseIds == null || exerciseIds.isEmpty()) {
+            return List.of();
+        }
+        return sessionMapper.lastSets(userId, exerciseIds);
+    }
+
+    private PlanDayTargetsVO loadPlanDay(Long planDayId) {
+        if (planDayId == null) {
+            return null;
+        }
+        PlanDay day = planDayMapper.selectById(planDayId);
+        if (day == null) {
+            return null;
+        }
+        List<PlanExercise> list = planExerciseMapper.selectList(new LambdaQueryWrapper<PlanExercise>()
+                .eq(PlanExercise::getPlanDayId, planDayId)
+                .orderByAsc(PlanExercise::getSortOrder));
+        List<Long> ids = list.stream().map(PlanExercise::getExerciseId).distinct().collect(Collectors.toList());
+        Map<Long, Exercise> exMap = ids.isEmpty() ? Map.of()
+                : exerciseMapper.selectBatchIds(ids).stream().collect(Collectors.toMap(Exercise::getId, Function.identity()));
+        List<PlanTargetVO> targets = list.stream().map(pe -> {
+            Exercise ex = exMap.get(pe.getExerciseId());
+            return new PlanTargetVO(pe.getExerciseId(),
+                    ex == null ? null : ex.getName(),
+                    ex == null ? null : ex.getPrimaryMuscle(),
+                    pe.getTargetSets(), pe.getTargetReps(), pe.getTargetWeight());
+        }).collect(Collectors.toList());
+        return new PlanDayTargetsVO(day.getTitle(), targets);
     }
 
     public WorkoutSession update(Long userId, Long id, UpdateWorkoutRequest req) {

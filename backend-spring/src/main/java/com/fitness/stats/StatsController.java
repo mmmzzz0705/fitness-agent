@@ -51,7 +51,27 @@ public class StatsController {
         for (Map<String, Object> row : rows) {
             best.putIfAbsent(row.get("exerciseId"), row);
         }
-        return Result.ok(new ArrayList<>(best.values()));
+        List<Map<String, Object>> list = new ArrayList<>(best.values());
+        for (Map<String, Object> row : list) {
+            addEst1rm(row);
+        }
+        return Result.ok(list);
+    }
+
+    @GetMapping("/exercise-history")
+    public Result<List<Map<String, Object>>> exerciseHistory(@RequestParam Long exerciseId) {
+        return Result.ok(statsMapper.exerciseHistory(UserContext.userId(), exerciseId));
+    }
+
+    /** Epley 公式：1RM = w × (1 + reps/30) */
+    public static void addEst1rm(Map<String, Object> row) {
+        try {
+            double w = Double.parseDouble(String.valueOf(row.get("weightKg")));
+            int reps = Integer.parseInt(String.valueOf(row.get("reps")));
+            double oneRm = w * (1 + reps / 30.0);
+            row.put("est1rm", Math.round(oneRm * 10) / 10.0);
+        } catch (Exception ignored) {
+        }
     }
 
     private LocalDateTime parseFrom(String range) {

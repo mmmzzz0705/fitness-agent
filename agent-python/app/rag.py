@@ -93,3 +93,50 @@ def search_user_memories(user_id: int, query: str, limit: int = 3) -> list[str]:
         return [h["payload"]["content"] for h in hits if h.get("payload", {}).get("content")]
     except Exception:
         return []
+
+
+def list_user_memories(user_id: int, limit: int = 50) -> list[dict]:
+    """按 user_id 过滤列出语义记忆（Qdrant scroll）"""
+    try:
+        ensure_collection(MEMORY_COLLECTION)
+        with httpx.Client(base_url=settings.qdrant_url, timeout=15) as c:
+            r = c.post(f"/collections/{MEMORY_COLLECTION}/points/scroll", json={
+                "filter": {"must": [{"key": "user_id", "match": {"value": user_id}}]},
+                "limit": limit,
+                "with_payload": True,
+            })
+            r.raise_for_status()
+            points = r.json().get("result", {}).get("points", [])
+            return [
+                {
+                    "id": str(p["id"]),
+                    "content": (p.get("payload") or {}).get("content", ""),
+                    "memory_type": (p.get("payload") or {}).get("memory_type", "SUMMARY"),
+                }
+                for p in points
+            ]
+    except Exception:
+        return []
+
+
+def delete_user_memory(user_id: int, point_id: str) -> None:
+    with httpx.Client(base_url=settings.qdrant_url, timeout=15) as c:
+        r = c.post(f"/collections/{MEMORY_COLLECTION}/points/delete?wait=true", json={
+            "filter": {"must": [
+                {"key": "user_id", "match": {"value": user_id}},
+                {"has_id": [point_id]},
+            ]}
+        })
+        r.raise_for_status()
+
+
+def clear_user_memories(user_id: int) -> None:
+    try:
+        ensure_collection(MEMORY_COLLECTION)
+        with httpx.Client(base_url=settings.qdrant_url, timeout=15) as c:
+            r = c.post(f"/collections/{MEMORY_COLLECTION}/points/delete?wait=true", json={
+                "filter": {"must": [{"key": "user_id", "match": {"value": user_id}}]}
+            })
+            r.raise_for_status()
+    except Exception:
+        pass

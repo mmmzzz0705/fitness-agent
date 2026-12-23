@@ -95,7 +95,11 @@ public class InternalController {
         for (Map<String, Object> row : rows) {
             best.putIfAbsent(row.get("exerciseId"), row);
         }
-        return Result.ok(new ArrayList<>(best.values()));
+        List<Map<String, Object>> list = new ArrayList<>(best.values());
+        for (Map<String, Object> row : list) {
+            com.fitness.stats.StatsController.addEst1rm(row);
+        }
+        return Result.ok(list);
     }
 
     @GetMapping("/users/{userId}/stats/muscle-distribution")

@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS user_profile (
   equipment        VARCHAR(500),
   injuries         VARCHAR(500),
   preferences      VARCHAR(500),
+  daily_calories   INT NULL,
+  protein_g        INT NULL,
+  carbs_g          INT NULL,
+  fat_g            INT NULL,
   updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -53,6 +57,7 @@ CREATE TABLE IF NOT EXISTS workout_session (
   id           BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id      BIGINT NOT NULL,
   name         VARCHAR(100),
+  plan_day_id  BIGINT NULL,
   started_at   DATETIME NOT NULL,
   finished_at  DATETIME NULL,
   duration_min INT NULL,

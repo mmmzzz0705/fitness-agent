@@ -4,3 +4,4 @@ export const getOverview = (range = '30d') => http.get('/stats/overview', { para
 export const getVolume = (range = '30d') => http.get('/stats/volume', { params: { range } })
 export const getMuscleDistribution = (range = '30d') => http.get('/stats/muscle-distribution', { params: { range } })
 export const getPr = () => http.get('/stats/pr')
+export const getExerciseHistory = (exerciseId) => http.get('/stats/exercise-history', { params: { exerciseId } })

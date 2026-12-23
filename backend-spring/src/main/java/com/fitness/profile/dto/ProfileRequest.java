@@ -12,6 +12,10 @@ public record ProfileRequest(
         Integer weeklyFrequency,
         String equipment,
         String injuries,
-        String preferences
+        String preferences,
+        Integer dailyCalories,
+        Integer proteinG,
+        Integer carbsG,
+        Integer fatG
 ) {
 }

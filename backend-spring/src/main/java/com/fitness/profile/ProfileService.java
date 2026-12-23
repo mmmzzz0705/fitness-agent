@@ -39,6 +39,10 @@ public class ProfileService {
         if (req.equipment() != null) p.setEquipment(req.equipment());
         if (req.injuries() != null) p.setInjuries(req.injuries());
         if (req.preferences() != null) p.setPreferences(req.preferences());
+        if (req.dailyCalories() != null) p.setDailyCalories(req.dailyCalories());
+        if (req.proteinG() != null) p.setProteinG(req.proteinG());
+        if (req.carbsG() != null) p.setCarbsG(req.carbsG());
+        if (req.fatG() != null) p.setFatG(req.fatG());
         if (isNew) {
             mapper.insert(p);
         } else {

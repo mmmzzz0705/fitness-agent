@@ -138,6 +138,12 @@ M2 新增（均需 Bearer token）：
 | GET | `/api/v1/diets/summary?date=` | 某日饮食汇总（按餐次分组） |
 | POST/DELETE | `/api/v1/diets[/{id}]` | 添加 / 删除饮食记录 |
 | GET/POST | `/api/v1/metrics` | 身体指标列表 / 记录体重体脂（同日期 upsert） |
+| GET | `/api/v1/workouts/last-sets?exerciseIds=` | 各动作最近一次训练成绩（上次对照） |
+| POST | `/api/v1/workouts/from-plan` | 按计划某天开始训练 `{planId, dayId}`，详情返回 `planDay` 目标 |
+| GET | `/api/v1/stats/exercise-history?exerciseId=` | 单动作历史（最大重量 / 1RM 估算 / 容量） |
+| PUT | `/api/v1/profile` | 画像含每日饮食目标 `dailyCalories/proteinG/carbsG/fatG` |
+| GET/DELETE | `/api/v1/agent/memories[/fact/{id}\|/semantic/{id}]` | 查看 / 删除长期记忆 |
+| PUT | `/api/v1/agent/conversations/{id}` | 会话重命名 `{title}` |
 
 M3 新增（均需 Bearer token）：
 

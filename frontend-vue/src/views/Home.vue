@@ -7,7 +7,10 @@
       </div>
     </div>
 
-    <div class="hero-grid">
+    <div v-if="loading" class="hero-grid">
+      <div v-for="i in 3" :key="i" class="skeleton sk-card" style="margin: 0"></div>
+    </div>
+    <div v-else class="hero-grid">
       <div class="hero-card">
         <div class="k">今日训练</div>
         <div class="v">
@@ -27,10 +30,10 @@
 
       <div class="hero-card">
         <div class="k">今日热量</div>
-        <div class="v">{{ fmtNum(diet.calories) }} <small>/ {{ TARGET_KCAL }} kcal</small></div>
+        <div class="v">{{ fmtNum(diet.calories) }} <small>/ {{ targets.calories }} kcal</small></div>
         <div class="d" :style="remaining >= 0 ? 'color:var(--success)' : 'color:var(--danger)'">
           {{ remaining >= 0 ? '还剩 ' + remaining + ' kcal' : '超出 ' + (-remaining) + ' kcal' }}
-          · 蛋白质 {{ fmtNum(diet.proteinG) }} g
+          · 蛋白质 {{ fmtNum(diet.proteinG) }} / {{ targets.proteinG }} g
         </div>
         <div class="cta-row">
           <div class="bar" style="flex:1;height:6px;border-radius:3px;background:#F2F4F7;overflow:hidden">
@@ -92,12 +95,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getVolume } from '../api/stats'
 import { listWorkouts, createWorkout } from '../api/workout'
 import { getDietSummary } from '../api/diet'
 import { listMetrics } from '../api/metric'
+import { getProfile } from '../api/profile'
 
 const router = useRouter()
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
@@ -108,7 +112,8 @@ const diet = ref({ calories: 0, proteinG: 0 })
 const metric = ref(null)
 const week = ref([])
 const starting = ref(false)
-const TARGET_KCAL = 2200
+const loading = ref(true)
+const targets = reactive({ calories: 2200, proteinG: 150 })
 
 const pad = (n) => String(n).padStart(2, '0')
 const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -123,8 +128,8 @@ const todayLabel = computed(() => {
   const d = new Date()
   return `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 周${WEEK_LABELS[d.getDay()]}`
 })
-const remaining = computed(() => Math.round(TARGET_KCAL - Number(diet.value.calories || 0)))
-const pct = computed(() => Math.min(100, Math.round((Number(diet.value.calories || 0) / TARGET_KCAL) * 100)))
+const remaining = computed(() => Math.round(targets.calories - Number(diet.value.calories || 0)))
+const pct = computed(() => Math.min(100, Math.round((Number(diet.value.calories || 0) / targets.calories) * 100)))
 const weekTotal = computed(() => week.value.reduce((s, d) => s + d.volume, 0))
 
 const fmtNum = (v) => (v == null ? '-' : Number(v).toFixed(0))
@@ -149,12 +154,24 @@ function buildWeek(vol) {
 }
 
 async function load() {
-  const [wl, ds, ms, vol] = await Promise.all([
+  loading.value = true
+  try {
+    await loadData()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadData() {
+  const [wl, ds, ms, vol, profile] = await Promise.all([
     listWorkouts({ page: 1, size: 5 }),
     getDietSummary(todayStr),
     listMetrics(),
     getVolume('7d'),
+    getProfile().catch(() => ({})),
   ])
+  if (profile.dailyCalories) targets.calories = profile.dailyCalories
+  if (profile.proteinG) targets.proteinG = profile.proteinG
   workouts.value = wl.list
   inProgress.value = wl.list.find((w) => w.status === 'IN_PROGRESS') || null
   lastWorkout.value = wl.list.find((w) => w.status === 'FINISHED') || null

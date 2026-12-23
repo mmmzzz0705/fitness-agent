@@ -24,5 +24,9 @@ public class UserProfile {
     private String equipment;
     private String injuries;
     private String preferences;
+    private Integer dailyCalories;
+    private Integer proteinG;
+    private Integer carbsG;
+    private Integer fatG;
     private LocalDateTime updatedAt;
 }

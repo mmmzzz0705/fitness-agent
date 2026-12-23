@@ -108,6 +108,20 @@ public class AgentProxyService {
         return mapper.readValue(resp.body(), Object.class);
     }
 
+    public Object put(String path, Object body) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .header("X-Internal-Token", token)
+                .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(10))
+                .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() != 200) {
+            throw new IllegalStateException("agent " + resp.statusCode() + ": " + resp.body());
+        }
+        return mapper.readValue(resp.body(), Object.class);
+    }
+
     public void delete(String path) throws Exception {
         HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("X-Internal-Token", token)

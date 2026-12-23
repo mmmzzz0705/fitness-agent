@@ -5,6 +5,7 @@ import com.fitness.common.Result;
 import com.fitness.security.UserContext;
 import com.fitness.workout.dto.AddSetRequest;
 import com.fitness.workout.dto.CreateWorkoutRequest;
+import com.fitness.workout.dto.FromPlanRequest;
 import com.fitness.workout.dto.SetVO;
 import com.fitness.workout.dto.UpdateSetRequest;
 import com.fitness.workout.dto.UpdateWorkoutRequest;
@@ -22,6 +23,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/workouts")
@@ -37,6 +42,21 @@ public class WorkoutController {
     public Result<WorkoutSession> create(@RequestBody(required = false) CreateWorkoutRequest req) {
         return Result.ok(workoutService.create(UserContext.userId(),
                 req == null ? new CreateWorkoutRequest(null) : req));
+    }
+
+    @PostMapping("/from-plan")
+    public Result<WorkoutSession> fromPlan(@RequestBody FromPlanRequest req) {
+        return Result.ok(workoutService.createFromPlan(UserContext.userId(), req.planId(), req.dayId()));
+    }
+
+    @GetMapping("/last-sets")
+    public Result<List<Map<String, Object>>> lastSets(@RequestParam String exerciseIds) {
+        List<Long> ids = Arrays.stream(exerciseIds.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(Long::valueOf)
+                .collect(Collectors.toList());
+        return Result.ok(workoutService.lastSets(UserContext.userId(), ids));
     }
 
     @GetMapping

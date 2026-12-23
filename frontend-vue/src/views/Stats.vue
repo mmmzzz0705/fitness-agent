@@ -42,16 +42,28 @@
     </div>
 
     <div class="panel">
+      <div class="row between" style="margin-bottom: 8px">
+        <h3 style="margin: 0">动作进度（1RM 估算）</h3>
+        <select v-if="prs.length" class="input" style="width: 240px" v-model="historyExerciseId" @change="loadHistory">
+          <option v-for="p in prs" :key="p.exerciseId" :value="p.exerciseId">{{ p.name }}</option>
+        </select>
+      </div>
+      <div ref="historyEl" style="height: 280px"></div>
+      <div v-if="!history.length" class="empty"><span class="ic">◪</span>还没有该动作的历史数据</div>
+    </div>
+
+    <div class="panel">
       <h3>个人最佳 (PR)</h3>
       <div v-if="!prs.length" class="empty"><span class="ic">★</span>还没有完成过训练</div>
       <div v-else class="table-wrap">
         <table class="table">
-          <thead><tr><th>动作</th><th>最佳重量 (kg)</th><th>次数</th><th>日期</th></tr></thead>
+          <thead><tr><th>动作</th><th>最佳重量 (kg)</th><th>次数</th><th>1RM 估算 (kg)</th><th>日期</th></tr></thead>
           <tbody>
             <tr v-for="p in prs" :key="p.exerciseId">
               <td><b>{{ p.name }}</b></td>
               <td>{{ p.weightKg }}</td>
               <td>{{ p.reps }}</td>
+              <td><b style="color: var(--primary)">{{ p.est1rm ?? '-' }}</b></td>
               <td class="muted">{{ p.date }}</td>
             </tr>
           </tbody>
@@ -64,7 +76,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
-import { getOverview, getVolume, getMuscleDistribution, getPr } from '../api/stats'
+import { getOverview, getVolume, getMuscleDistribution, getPr, getExerciseHistory } from '../api/stats'
 
 const RANGES = [
   { value: '7d', label: '近 7 天' },
@@ -80,8 +92,12 @@ const muscles = ref([])
 const prs = ref([])
 const volumeEl = ref(null)
 const muscleEl = ref(null)
+const historyEl = ref(null)
+const historyExerciseId = ref(null)
+const history = ref([])
 let volumeChart = null
 let muscleChart = null
+let historyChart = null
 
 const fmtNum = (v) => (v == null ? '-' : Number(v).toFixed(0))
 
@@ -121,6 +137,32 @@ function renderMuscle() {
   })
 }
 
+function renderHistory() {
+  if (!historyEl.value) return
+  if (!historyChart) historyChart = echarts.init(historyEl.value)
+  historyChart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['1RM 估算', '最大重量'], top: 0 },
+    grid: { left: 48, right: 20, top: 36, bottom: 28 },
+    xAxis: { type: 'category', data: history.value.map((h) => h.date), axisLine: { lineStyle: { color: '#EAECF0' } }, axisLabel: { color: '#98A2B3' } },
+    yAxis: { type: 'value', scale: true, axisLabel: { color: '#98A2B3' }, splitLine: { lineStyle: { color: '#F2F4F7' } } },
+    series: [
+      { name: '1RM 估算', type: 'line', smooth: true, symbolSize: 6, data: history.value.map((h) => Number(h.est1rm)), itemStyle: { color: '#FF5A1F' }, areaStyle: { color: 'rgba(255,90,31,.08)' } },
+      { name: '最大重量', type: 'line', smooth: true, symbolSize: 6, data: history.value.map((h) => Number(h.maxWeight)), itemStyle: { color: '#2E90FA' } },
+    ],
+  })
+}
+
+async function loadHistory() {
+  if (!historyExerciseId.value) {
+    history.value = []
+    return
+  }
+  history.value = await getExerciseHistory(historyExerciseId.value)
+  await nextTick()
+  renderHistory()
+}
+
 async function load() {
   const [ov, vol, mus, pr] = await Promise.all([
     getOverview(range.value),
@@ -132,9 +174,13 @@ async function load() {
   volume.value = vol
   muscles.value = mus
   prs.value = pr
+  if (prs.value.length && !prs.value.find((p) => p.exerciseId === historyExerciseId.value)) {
+    historyExerciseId.value = prs.value[0].exerciseId
+  }
   await nextTick()
   renderVolume()
   renderMuscle()
+  await loadHistory()
 }
 
 function changeRange(v) {
@@ -145,6 +191,7 @@ function changeRange(v) {
 function onResize() {
   volumeChart?.resize()
   muscleChart?.resize()
+  historyChart?.resize()
 }
 
 onMounted(() => {
@@ -156,5 +203,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   volumeChart?.dispose()
   muscleChart?.dispose()
+  historyChart?.dispose()
 })
 </script>

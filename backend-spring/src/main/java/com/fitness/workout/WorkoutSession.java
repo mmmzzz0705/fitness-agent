@@ -15,6 +15,7 @@ public class WorkoutSession {
     private Long id;
     private Long userId;
     private String name;
+    private Long planDayId;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;
     private Integer durationMin;

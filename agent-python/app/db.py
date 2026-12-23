@@ -85,6 +85,24 @@ def touch_conversation(conv_id: int) -> None:
         cur.execute("UPDATE agent_conversation SET updated_at = CURRENT_TIMESTAMP WHERE id = %s", (conv_id,))
 
 
+def rename_conversation(conv_id: int, user_id: int, title: str) -> bool:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE agent_conversation SET title = %s WHERE id = %s AND user_id = %s",
+                    (title[:100], conv_id, user_id))
+        return cur.rowcount > 0
+
+
+def delete_memory_row(user_id: int, memory_id: int) -> bool:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM agent_memory WHERE id = %s AND user_id = %s", (memory_id, user_id))
+        return cur.rowcount > 0
+
+
+def clear_memory_rows(user_id: int) -> None:
+    with _conn() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM agent_memory WHERE user_id = %s", (user_id,))
+
+
 def delete_conversation(conv_id: int, user_id: int) -> None:
     with _conn() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM agent_message WHERE conversation_id = %s AND conversation_id IN "
@@ -100,7 +118,10 @@ def list_memories(user_id: int, limit: int = 10) -> list[dict]:
             "WHERE user_id = %s ORDER BY importance DESC, id DESC LIMIT %s",
             (user_id, limit),
         )
-        return list(cur.fetchall())
+        rows = list(cur.fetchall())
+    for r in rows:
+        r["created_at"] = _dt(r.get("created_at"))
+    return rows
 
 
 def add_memory_row(user_id: int, memory_type: str, content: str, importance: int = 3,

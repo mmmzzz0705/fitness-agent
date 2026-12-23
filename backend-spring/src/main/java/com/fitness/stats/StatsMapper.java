@@ -53,6 +53,21 @@ public interface StatsMapper {
     List<Map<String, Object>> muscleDistribution(@Param("userId") Long userId, @Param("from") LocalDateTime from);
 
     @Select("""
+            SELECT DATE_FORMAT(s.started_at, '%Y-%m-%d') AS date,
+                   MAX(ws.weight_kg) AS maxWeight,
+                   MAX(ROUND(ws.weight_kg * (1 + ws.reps / 30), 1)) AS est1rm,
+                   COALESCE(SUM(ws.weight_kg * ws.reps), 0) AS volume,
+                   COUNT(*) AS sets
+            FROM workout_set ws
+            JOIN workout_session s ON ws.session_id = s.id
+            WHERE s.user_id = #{userId} AND s.status = 'FINISHED'
+              AND ws.exercise_id = #{exerciseId} AND ws.is_warmup = 0
+            GROUP BY DATE_FORMAT(s.started_at, '%Y-%m-%d')
+            ORDER BY date
+            """)
+    List<Map<String, Object>> exerciseHistory(@Param("userId") Long userId, @Param("exerciseId") Long exerciseId);
+
+    @Select("""
             SELECT ws.exercise_id AS exerciseId,
                    e.name AS name,
                    ws.weight_kg AS weightKg,

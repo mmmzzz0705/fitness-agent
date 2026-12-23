@@ -11,6 +11,7 @@ import Diet from '../views/Diet.vue'
 import Metrics from '../views/Metrics.vue'
 import Stats from '../views/Stats.vue'
 import Coach from '../views/Coach.vue'
+import NotFound from '../views/NotFound.vue'
 
 const routes = [
   { path: '/login', component: Login },
@@ -32,6 +33,7 @@ const routes = [
       { path: 'coach', component: Coach },
     ],
   },
+  { path: '/:pathMatch(.*)*', component: NotFound },
 ]
 
 const router = createRouter({ history: createWebHistory(), routes })

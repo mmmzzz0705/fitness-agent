@@ -8,7 +8,10 @@
       <button class="btn" :disabled="starting" @click="startWorkout">{{ starting ? '创建中...' : '▶ 开始训练' }}</button>
     </div>
 
-    <div class="panel" style="padding: 8px 18px">
+    <div v-if="loading" class="panel" style="padding: 16px 18px">
+      <div v-for="i in 4" :key="i" class="skeleton" style="height: 44px; margin-bottom: 10px"></div>
+    </div>
+    <div v-else class="panel" style="padding: 8px 18px">
       <div v-if="!list.length" class="empty"><span class="ic">▤</span>还没有训练记录，点右上角「开始训练」</div>
       <div v-else class="list">
         <div v-for="w in list" :key="w.id" class="li" @click="$router.push(`/workouts/${w.id}`)">
@@ -45,13 +48,19 @@ const total = ref(0)
 const page = ref(1)
 const size = 10
 const starting = ref(false)
+const loading = ref(true)
 
 const fmtTime = (s) => (s ? s.replace('T', ' ').slice(0, 16) : '-')
 
 async function load() {
-  const data = await listWorkouts({ page: page.value, size })
-  list.value = data.list
-  total.value = data.total
+  loading.value = true
+  try {
+    const data = await listWorkouts({ page: page.value, size })
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
 }
 
 function go(p) {

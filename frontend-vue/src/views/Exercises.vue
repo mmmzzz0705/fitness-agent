@@ -25,7 +25,10 @@
       </div>
     </div>
 
-    <div v-if="!list.length" class="panel empty"><span class="ic">⌗</span>没有匹配的动作</div>
+    <div v-if="loading" class="grid">
+      <div v-for="i in 8" :key="i" class="skeleton" style="height: 220px"></div>
+    </div>
+    <div v-else-if="!list.length" class="panel empty"><span class="ic">⌗</span>没有匹配的动作</div>
     <div v-else class="grid">
       <div v-for="e in list" :key="e.id" class="ex-card" @click="openDetail(e)">
         <div class="thumb">
@@ -87,6 +90,7 @@ const bodyPart = ref('')
 const subMuscle = ref('')
 const equipment = ref('')
 const detail = ref(null)
+const loading = ref(true)
 
 function selectBody(b) {
   bodyPart.value = b
@@ -101,16 +105,21 @@ function selectSub(s) {
 
 async function search(p = 1) {
   page.value = p
-  const data = await listExercises({
-    keyword: keyword.value || undefined,
-    bodyPart: bodyPart.value || undefined,
-    subMuscle: subMuscle.value || undefined,
-    equipment: equipment.value || undefined,
-    page: p,
-    size,
-  })
-  list.value = data.list
-  total.value = data.total
+  loading.value = true
+  try {
+    const data = await listExercises({
+      keyword: keyword.value || undefined,
+      bodyPart: bodyPart.value || undefined,
+      subMuscle: subMuscle.value || undefined,
+      equipment: equipment.value || undefined,
+      page: p,
+      size,
+    })
+    list.value = data.list
+    total.value = data.total
+  } finally {
+    loading.value = false
+  }
 }
 
 function openDetail(e) {

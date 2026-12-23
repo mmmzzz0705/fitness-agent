@@ -40,7 +40,10 @@
           <span v-if="detail.plan.description"> · {{ detail.plan.description }}</span>
         </div>
         <div v-for="d in detail.days" :key="d.id" style="margin-bottom: 16px">
-          <div class="group-title">第 {{ d.dayIndex }} 天 · {{ d.title || '训练' }} <span v-if="d.isRest" class="tag gray">休息日</span></div>
+          <div class="row between" style="margin-bottom: 6px">
+            <div class="group-title" style="margin: 0">第 {{ d.dayIndex }} 天 · {{ d.title || '训练' }} <span v-if="d.isRest" class="tag gray">休息日</span></div>
+            <button v-if="!d.isRest && d.exercises.length" class="btn sm" @click="startFromDay(d)">▶ 按这天开练</button>
+          </div>
           <div v-if="d.exercises.length" class="table-wrap">
             <table class="table">
               <thead><tr><th>动作</th><th>组数</th><th>次数</th><th>肌群</th></tr></thead>
@@ -118,9 +121,13 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { listPlans, createPlan, getPlan, updatePlan, activatePlan, deletePlan } from '../api/plan'
+import { createWorkoutFromPlan } from '../api/workout'
 import ExercisePicker from '../components/ExercisePicker.vue'
+import { toast } from '../utils/toast'
 
+const router = useRouter()
 const GOALS = ['增肌', '减脂', '力量', '耐力', '综合']
 const plans = ref([])
 const detail = ref(null)
@@ -181,7 +188,7 @@ function onPick(e) {
 
 async function save() {
   if (!editor.value.name.trim()) {
-    alert('请填写计划名称')
+    toast('请填写计划名称', 'error')
     return
   }
   saving.value = true
@@ -218,6 +225,13 @@ async function save() {
 
 async function view(id) {
   detail.value = await getPlan(id)
+}
+
+async function startFromDay(d) {
+  const w = await createWorkoutFromPlan({ planId: detail.value.plan.id, dayId: d.id })
+  detail.value = null
+  toast('已按计划创建训练，目标已预填', 'success')
+  router.push(`/workouts/${w.id}`)
 }
 
 async function activate(id) {

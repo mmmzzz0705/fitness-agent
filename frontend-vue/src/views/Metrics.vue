@@ -33,6 +33,13 @@
         <input class="input grow" v-model="profileForm.preferences" placeholder="偏好，如 喜欢推拉腿分化" />
         <button class="btn" :disabled="savingProfile" @click="saveProfile">{{ savingProfile ? '保存中...' : '保存画像' }}</button>
       </div>
+      <div class="row" style="gap: 10px; margin-top: 10px">
+        <span class="muted">每日饮食目标</span>
+        <input class="input" style="width: 120px" type="number" v-model.number="profileForm.dailyCalories" placeholder="热量 kcal" />
+        <input class="input" style="width: 100px" type="number" v-model.number="profileForm.proteinG" placeholder="蛋白 g" />
+        <input class="input" style="width: 100px" type="number" v-model.number="profileForm.carbsG" placeholder="碳水 g" />
+        <input class="input" style="width: 100px" type="number" v-model.number="profileForm.fatG" placeholder="脂肪 g" />
+      </div>
     </div>
 
     <div class="panel">
@@ -75,10 +82,12 @@ import { ref, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { listMetrics, saveMetric } from '../api/metric'
 import { getProfile, updateProfile } from '../api/profile'
+import { toast } from '../utils/toast'
 
 const profileForm = reactive({
   goal: '', experienceLevel: '', weeklyFrequency: null, heightCm: null, weightKg: null,
   equipment: '', injuries: '', preferences: '',
+  dailyCalories: null, proteinG: null, carbsG: null, fatG: null,
 })
 const savingProfile = ref(false)
 
@@ -93,6 +102,10 @@ async function loadProfile() {
     equipment: p.equipment || '',
     injuries: p.injuries || '',
     preferences: p.preferences || '',
+    dailyCalories: p.dailyCalories ?? null,
+    proteinG: p.proteinG ?? null,
+    carbsG: p.carbsG ?? null,
+    fatG: p.fatG ?? null,
   })
 }
 
@@ -108,8 +121,12 @@ async function saveProfile() {
       equipment: profileForm.equipment || null,
       injuries: profileForm.injuries || null,
       preferences: profileForm.preferences || null,
+      dailyCalories: profileForm.dailyCalories || null,
+      proteinG: profileForm.proteinG || null,
+      carbsG: profileForm.carbsG || null,
+      fatG: profileForm.fatG || null,
     })
-    alert('已保存')
+    toast('画像已保存', 'success')
   } finally {
     savingProfile.value = false
   }
@@ -154,7 +171,7 @@ async function load() {
 
 async function save() {
   if (form.weightKg == null && form.bodyFatPct == null) {
-    alert('体重和体脂至少填一个')
+    toast('体重和体脂至少填一个', 'error')
     return
   }
   saving.value = true

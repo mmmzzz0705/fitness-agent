@@ -14,25 +14,25 @@
           <div class="inner">
             <div>
               <b>{{ fmt(summary.calories) }}</b>
-              <span>/ {{ TARGET_KCAL }} kcal</span>
+              <span>/ {{ targets.calories }} kcal</span>
             </div>
           </div>
         </div>
         <div class="macro">
           <div class="m-row">
             <span style="width: 36px">蛋白</span>
-            <span class="bar"><i :style="{ width: pctOf(summary.proteinG, 150) + '%', background: 'var(--success)' }"></i></span>
-            <b>{{ fmt(summary.proteinG) }} / 150 g</b>
+            <span class="bar"><i :style="{ width: pctOf(summary.proteinG, targets.proteinG) + '%', background: 'var(--success)' }"></i></span>
+            <b>{{ fmt(summary.proteinG) }} / {{ targets.proteinG }} g</b>
           </div>
           <div class="m-row">
             <span style="width: 36px">碳水</span>
-            <span class="bar"><i :style="{ width: pctOf(summary.carbsG, 250) + '%', background: 'var(--warn)' }"></i></span>
-            <b>{{ fmt(summary.carbsG) }} / 250 g</b>
+            <span class="bar"><i :style="{ width: pctOf(summary.carbsG, targets.carbsG) + '%', background: 'var(--warn)' }"></i></span>
+            <b>{{ fmt(summary.carbsG) }} / {{ targets.carbsG }} g</b>
           </div>
           <div class="m-row">
             <span style="width: 36px">脂肪</span>
-            <span class="bar"><i :style="{ width: pctOf(summary.fatG, 65) + '%', background: 'var(--info)' }"></i></span>
-            <b>{{ fmt(summary.fatG) }} / 65 g</b>
+            <span class="bar"><i :style="{ width: pctOf(summary.fatG, targets.fatG) + '%', background: 'var(--info)' }"></i></span>
+            <b>{{ fmt(summary.fatG) }} / {{ targets.fatG }} g</b>
           </div>
         </div>
       </div>
@@ -109,6 +109,8 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { listFoods, createFood, getDietSummary, addDiet, deleteDiet } from '../api/diet'
+import { getProfile } from '../api/profile'
+import { toast } from '../utils/toast'
 
 const MEALS = [
   { key: 'BREAKFAST', label: '早餐' },
@@ -116,7 +118,7 @@ const MEALS = [
   { key: 'DINNER', label: '晚餐' },
   { key: 'SNACK', label: '加餐' },
 ]
-const TARGET_KCAL = 2200
+const targets = reactive({ calories: 2200, proteinG: 150, carbsG: 250, fatG: 65 })
 const mealLabel = (k) => MEALS.find((m) => m.key === k)?.label || k
 
 const todayStr = () => {
@@ -136,7 +138,7 @@ const custom = reactive({ name: '', calories: null, proteinG: null, carbsG: null
 const fmt = (v) => (v == null ? 0 : Number(v).toFixed(1).replace(/\.0$/, ''))
 const records = (meal) => summary.value.meals?.[meal] || []
 const mealKcal = (meal) => records(meal).reduce((s, r) => s + Number(r.calories || 0), 0)
-const kcalPct = computed(() => Math.min(100, Math.round((Number(summary.value.calories || 0) / TARGET_KCAL) * 100)))
+const kcalPct = computed(() => Math.min(100, Math.round((Number(summary.value.calories || 0) / targets.calories) * 100)))
 const pctOf = (v, target) => Math.min(100, Math.round((Number(v || 0) / target) * 100))
 
 async function load() {
@@ -168,7 +170,7 @@ async function addFood(f) {
 
 async function addCustomFood() {
   if (!custom.name.trim() || !custom.calories) {
-    alert('请填写名称和热量')
+    toast('请填写名称和热量', 'error')
     return
   }
   const f = await createFood({
@@ -188,5 +190,20 @@ async function removeRecord(id) {
   await load()
 }
 
-onMounted(load)
+async function loadTargets() {
+  try {
+    const p = await getProfile()
+    if (p.dailyCalories) targets.calories = p.dailyCalories
+    if (p.proteinG) targets.proteinG = p.proteinG
+    if (p.carbsG) targets.carbsG = p.carbsG
+    if (p.fatG) targets.fatG = p.fatG
+  } catch (e) {
+    // 未登录或无画像时用默认值
+  }
+}
+
+onMounted(() => {
+  load()
+  loadTargets()
+})
 </script>

@@ -13,7 +13,10 @@
           @click="selectConversation(c.id)"
         >
           <span class="conv-title">{{ c.title || '新会话' }}</span>
-          <span class="conv-del" @click.stop="removeConversation(c.id)">×</span>
+          <span class="conv-actions">
+            <span class="conv-btn" title="重命名" @click.stop="rename(c)">✎</span>
+            <span class="conv-btn" title="删除" @click.stop="removeConversation(c.id)">×</span>
+          </span>
         </div>
       </div>
     </aside>
@@ -30,6 +33,7 @@
         </div>
         <div class="row" style="gap: 8px">
           <span class="muted hide-mobile">可以查训练记录、生成计划、记饮食</span>
+          <button class="btn sm ghost" @click="openMemories">记忆</button>
           <button class="btn sm ghost only-mobile" :disabled="streaming" @click="newConversation">新会话</button>
         </div>
       </div>
@@ -84,17 +88,55 @@
           @keydown.enter.exact.prevent="onEnter"
           @input="autoGrow"
         ></textarea>
-        <button class="btn" style="height: 44px" :disabled="streaming || !input.trim()" @click="onEnter">
-          {{ streaming ? '…' : '发送' }}
-        </button>
+        <button v-if="streaming" class="btn ghost" style="height: 44px" @click="stopStreaming">停止</button>
+        <button v-else class="btn" style="height: 44px" :disabled="!input.trim()" @click="onEnter">发送</button>
       </div>
     </section>
+
+    <!-- 记忆抽屉 -->
+    <div v-if="showMemories" class="modal-mask" @click.self="showMemories = false">
+      <div class="modal" style="width: 640px">
+        <div class="row between" style="margin-bottom: 12px">
+          <b style="font-size: 16px">AI 记住的信息</b>
+          <button class="btn sm ghost" @click="showMemories = false">关闭</button>
+        </div>
+        <div class="muted" style="margin-bottom: 10px">结构化画像（在「指标 → 训练画像」可编辑）</div>
+        <div class="memory-box">
+          <div v-for="line in profileLines" :key="line" style="font-size: 13px">· {{ line }}</div>
+          <div v-if="!profileLines.length" class="muted">暂无画像信息</div>
+        </div>
+
+        <div class="row between" style="margin: 14px 0 6px">
+          <div class="muted">事实记忆（{{ memories.facts.length }}）</div>
+          <button class="btn sm danger" :disabled="!memories.facts.length && !memories.semantic.length" @click="clearAllMemories">清空全部记忆</button>
+        </div>
+        <div v-if="!memories.facts.length" class="muted" style="font-size: 13px">暂无</div>
+        <div v-for="f in memories.facts" :key="'f' + f.id" class="mem-row">
+          <span class="tag gray">{{ f.memory_type }}</span>
+          <span class="mem-text">{{ f.content }}</span>
+          <span class="conv-btn" title="删除" @click="removeFact(f.id)">×</span>
+        </div>
+
+        <div class="muted" style="margin: 14px 0 6px">语义记忆摘要（{{ memories.semantic.length }}）</div>
+        <div v-if="!memories.semantic.length" class="muted" style="font-size: 13px">暂无</div>
+        <div v-for="s in memories.semantic" :key="'s' + s.id" class="mem-row">
+          <span class="tag b">摘要</span>
+          <span class="mem-text">{{ s.content }}</span>
+          <span class="conv-btn" title="删除" @click="removeSemantic(s.id)">×</span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
-import { listConversations, getMessages, deleteConversation, streamChat } from '../api/agent'
+import { ref, computed, onMounted, nextTick } from 'vue'
+import {
+  listConversations, getMessages, deleteConversation, renameConversation,
+  getMemories, deleteFact, deleteSemantic, clearMemories, streamChat,
+} from '../api/agent'
+import { getProfile } from '../api/profile'
+import { toast } from '../utils/toast'
 
 const QUICK = ['帮我分析一下我最近 30 天的训练情况', '帮我生成一份 4 周增肌训练计划', '今天还能吃多少？', '深蹲膝盖疼有什么替代动作？']
 const AGENT_LABELS = { plan: '计划教练', analyst: '分析教练', nutrition: '营养教练', coach: '训练教练', chat: '助手' }
@@ -124,6 +166,23 @@ const liveAgent = ref('')
 const error = ref('')
 const msgEl = ref(null)
 
+// 记忆抽屉
+const showMemories = ref(false)
+const memories = ref({ facts: [], semantic: [] })
+const profile = ref({})
+const profileLines = computed(() => {
+  const p = profile.value || {}
+  const level = { BEGINNER: '新手', INTERMEDIATE: '中级', ADVANCED: '高级' }[p.experienceLevel] || p.experienceLevel
+  const rows = [
+    ['目标', p.goal], ['水平', level], ['每周次数', p.weeklyFrequency], ['身高', p.heightCm && p.heightCm + ' cm'],
+    ['体重', p.weightKg && p.weightKg + ' kg'], ['器械', p.equipment], ['伤病', p.injuries], ['偏好', p.preferences],
+    ['饮食目标', p.dailyCalories && `${p.dailyCalories} kcal / 蛋白 ${p.proteinG || '-'}g`],
+  ]
+  return rows.filter(([, v]) => v).map(([k, v]) => `${k}：${v}`)
+})
+
+let controller = null
+
 async function scrollBottom() {
   await nextTick()
   if (msgEl.value) msgEl.value.scrollTop = msgEl.value.scrollHeight
@@ -148,6 +207,17 @@ function newConversation() {
   error.value = ''
 }
 
+async function rename(c) {
+  if (streaming.value) return
+  const title = prompt('会话名称', c.title || '')
+  if (title == null) return
+  const t = title.trim()
+  if (!t) return
+  await renameConversation(c.id, t)
+  await loadConversations()
+  toast('已重命名', 'success')
+}
+
 async function removeConversation(id) {
   if (streaming.value) return
   if (!confirm('删除该会话？')) return
@@ -169,6 +239,10 @@ async function onEnter() {
   await send(text)
 }
 
+function stopStreaming() {
+  controller?.abort()
+}
+
 async function send(text) {
   if (streaming.value) return
   error.value = ''
@@ -177,12 +251,15 @@ async function send(text) {
   liveTools.value = []
   liveAgent.value = ''
   streaming.value = true
+  controller = new AbortController()
+  let pushed = false
   await scrollBottom()
 
   try {
     await streamChat({
       conversationId: currentId.value,
       message: text,
+      signal: controller.signal,
       onEvent: (event, data) => {
         if (event === 'agent') {
           liveAgent.value = data.agent || ''
@@ -208,6 +285,7 @@ async function send(text) {
             agent_name: data.agent || liveAgent.value || '',
             tool_calls: liveTools.value.map((t) => ({ name: t.name })),
           })
+          pushed = true
           liveText.value = ''
           liveTools.value = []
           liveAgent.value = ''
@@ -216,23 +294,61 @@ async function send(text) {
           if (liveText.value) {
             messages.value.push({ role: 'ASSISTANT', content: liveText.value, agent_name: liveAgent.value })
             liveText.value = ''
+            pushed = true
           }
         }
       },
     })
   } catch (e) {
-    error.value = e.message || '网络错误'
+    if (e.name === 'AbortError') {
+      if (liveText.value) {
+        messages.value.push({ role: 'ASSISTANT', content: liveText.value + '\n\n（已停止生成）', agent_name: liveAgent.value })
+        pushed = true
+      }
+      toast('已停止生成')
+    } else {
+      error.value = e.message || '网络错误'
+    }
   } finally {
     streaming.value = false
-    if (liveText.value) {
+    controller = null
+    if (!pushed && liveText.value) {
       messages.value.push({ role: 'ASSISTANT', content: liveText.value, agent_name: liveAgent.value })
-      liveText.value = ''
     }
+    liveText.value = ''
     liveTools.value = []
     liveAgent.value = ''
     loadConversations()
     scrollBottom()
   }
+}
+
+async function openMemories() {
+  showMemories.value = true
+  await loadMemories()
+}
+
+async function loadMemories() {
+  const [m, p] = await Promise.all([getMemories(), getProfile().catch(() => ({}))])
+  memories.value = { facts: m.facts || [], semantic: m.semantic || [] }
+  profile.value = p || {}
+}
+
+async function removeFact(id) {
+  await deleteFact(id)
+  await loadMemories()
+}
+
+async function removeSemantic(id) {
+  await deleteSemantic(id)
+  await loadMemories()
+}
+
+async function clearAllMemories() {
+  if (!confirm('确定清空 AI 记住的全部记忆（事实 + 语义摘要）？画像不受影响。')) return
+  await clearMemories()
+  await loadMemories()
+  toast('记忆已清空', 'success')
 }
 
 onMounted(loadConversations)
@@ -266,9 +382,11 @@ onMounted(loadConversations)
 }
 .conv-item:hover { background: var(--surface-2); }
 .conv-item.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-.conv-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conv-del { color: var(--ink-3); font-size: 15px; padding: 0 2px; }
-.conv-del:hover { color: var(--danger); }
+.conv-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.conv-actions { display: flex; gap: 2px; flex-shrink: 0; }
+.conv-btn { color: var(--ink-3); font-size: 14px; padding: 0 3px; cursor: pointer; }
+.conv-btn:hover { color: var(--danger); }
+.conv-item .conv-btn:first-child:hover { color: var(--primary); }
 
 .chat-panel {
   flex: 1;
@@ -399,6 +517,24 @@ onMounted(loadConversations)
   font-family: inherit;
 }
 .input-bar textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(255, 90, 31, .12); }
+.memory-box {
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mem-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.mem-row:last-child { border-bottom: none; }
+.mem-text { flex: 1; min-width: 0; line-height: 1.6; }
 @media (max-width: 900px) {
   .coach-layout { height: calc(100vh - 190px); min-height: 440px; }
   .chat-panel { border-radius: 14px; }

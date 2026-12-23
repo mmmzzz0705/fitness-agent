@@ -3,6 +3,11 @@ import http from './http'
 export const listConversations = () => http.get('/agent/conversations')
 export const getMessages = (id) => http.get(`/agent/conversations/${id}/messages`)
 export const deleteConversation = (id) => http.delete(`/agent/conversations/${id}`)
+export const renameConversation = (id, title) => http.put(`/agent/conversations/${id}`, { title })
+export const getMemories = () => http.get('/agent/memories')
+export const deleteFact = (id) => http.delete(`/agent/memories/fact/${id}`)
+export const deleteSemantic = (id) => http.delete(`/agent/memories/semantic/${id}`)
+export const clearMemories = () => http.delete('/agent/memories')
 
 /**
  * 以 SSE 方式调用 /api/v1/agent/chat，逐事件回调 onEvent(event, data)。

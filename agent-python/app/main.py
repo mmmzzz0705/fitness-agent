@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel
 
-from . import db, memory
+from . import db, memory, rag
 from .agent import AGENT_LABELS, build_graph
 from .config import settings
 
@@ -65,6 +65,47 @@ def messages(conv_id: int, user_id: int, request: Request):
 def delete_conversation(conv_id: int, user_id: int, request: Request):
     check_token(request)
     db.delete_conversation(conv_id, user_id)
+    return {"ok": True}
+
+
+class RenameRequest(BaseModel):
+    title: str
+
+
+@app.put("/conversations/{conv_id}")
+def rename_conversation(conv_id: int, user_id: int, req: RenameRequest, request: Request):
+    check_token(request)
+    ok = db.rename_conversation(conv_id, user_id, req.title.strip() or "新会话")
+    return {"ok": ok}
+
+
+@app.get("/memories")
+def memories(user_id: int, request: Request):
+    check_token(request)
+    return {
+        "facts": db.list_memories(user_id, 50),
+        "semantic": rag.list_user_memories(user_id, 50),
+    }
+
+
+@app.delete("/memories/fact/{memory_id}")
+def delete_fact(memory_id: int, user_id: int, request: Request):
+    check_token(request)
+    return {"ok": db.delete_memory_row(user_id, memory_id)}
+
+
+@app.delete("/memories/semantic/{point_id}")
+def delete_semantic(point_id: str, user_id: int, request: Request):
+    check_token(request)
+    rag.delete_user_memory(user_id, point_id)
+    return {"ok": True}
+
+
+@app.delete("/memories")
+def clear_memories(user_id: int, request: Request):
+    check_token(request)
+    db.clear_memory_rows(user_id)
+    rag.clear_user_memories(user_id)
     return {"ok": True}
 
 
