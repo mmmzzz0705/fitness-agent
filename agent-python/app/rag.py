@@ -10,7 +10,7 @@ from .config import settings
 
 VECTOR_SIZE = 1024
 EXERCISE_COLLECTION = "exercise_kb"
-NUTRITION_COLLECTION = "nutrition_kb"
+KNOWLEDGE_COLLECTION = "knowledge_kb"
 MEMORY_COLLECTION = "user_memory"
 
 
@@ -52,18 +52,23 @@ def search(name: str, vector: list[float], limit: int = 5, user_id: int | None =
 
 
 def search_knowledge(query: str, top_k: int = 4) -> list[dict]:
-    """在动作库 + 营养知识两个集合中检索，返回带来源的片段。"""
+    """在动作库 + 健身知识库两个集合中检索，返回带来源的片段。"""
     vec = embed([query])[0]
     results = []
-    for name, source in ((EXERCISE_COLLECTION, "动作库"), (NUTRITION_COLLECTION, "营养知识")):
+    for name, source in ((EXERCISE_COLLECTION, "动作库"), (KNOWLEDGE_COLLECTION, "健身知识库")):
         try:
             for hit in search(name, vec, limit=top_k):
                 payload = hit.get("payload") or {}
-                results.append({
+                item = {
                     "source": source,
                     "score": round(float(hit.get("score", 0)), 3),
                     "text": payload.get("text", ""),
-                })
+                }
+                if payload.get("category"):
+                    item["category"] = payload["category"]
+                if payload.get("source"):
+                    item["ref"] = payload["source"]
+                results.append(item)
         except Exception:
             continue
     results.sort(key=lambda x: -x["score"])

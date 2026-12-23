@@ -193,7 +193,16 @@ cd agent-python
 .venv/Scripts/python.exe ../scripts/build_rag.py
 ```
 
-会重建 Qdrant 集合：`exercise_kb`（1324 个动作要领）、`nutrition_kb`（29 条营养/训练知识）、`user_memory`（用户语义记忆，运行时写入）。
+会重建 Qdrant 集合：`exercise_kb`（1324 个动作要领）、`knowledge_kb`（206 条健身知识：训练原则/动作技术/营养/补剂/恢复/伤病与安全/特殊人群/体重管理/常见误区）、`user_memory`（用户语义记忆，运行时写入）。
+
+只更新健身知识库（不动动作库，耗时约 1 分钟）：
+
+```bash
+cd agent-python
+.venv/Scripts/python.exe ../scripts/import_knowledge.py
+```
+
+知识条目源文件在 `docs/data/fitness_kb/*.json`（字段：`id/category/title/content/keywords/source`），新增条目后重跑上面的脚本即可。
 
 ## 里程碑
 

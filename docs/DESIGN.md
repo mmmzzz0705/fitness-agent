@@ -336,7 +336,7 @@ CREATE TABLE llm_call_log (
 | collection | 内容 | payload 关键字段 | 用途 |
 |---|---|---|---|
 | `exercise_kb` | 动作名+肌群+器械+要领+要点 拼接文本 | `exercise_id`, `muscle` | 动作知识 RAG |
-| `nutrition_kb` | 营养知识片段（几十条预置） | `topic` | 营养问答 RAG |
+| `knowledge_kb` | 健身知识片段（206 条：训练/技术/营养/补剂/恢复/伤病/特殊人群/体重管理/误区） | `topic` / `category` | 健身问答 RAG |
 | `user_memory` | 对话摘要/偏好片段向量 | `user_id`, `memory_type` | 用户语义记忆检索（带 `user_id` 过滤） |
 
 ---
@@ -518,7 +518,7 @@ class AgentState(TypedDict):
 ### 7.3 RAG
 
 - 动作库导入时批量 embedding → `exercise_kb`。
-- 营养知识预置 30-50 条 → `nutrition_kb`。
+- 健身知识预置 206 条（`docs/data/fitness_kb/*.json`）→ `knowledge_kb`。
 - `search_knowledge(query, top_k=5)`：两集合分别检索合并，返回带来源的片段。
 
 ### 7.4 可观测
@@ -583,6 +583,6 @@ class AgentState(TypedDict):
 1. **双栈解耦架构**：SpringBoot 负责强一致业务，Python(LangGraph) 负责 Agent 编排，内部 API + token 隔离，SSE 流式网关。
 2. **多 Agent 协作**：Router 意图路由 + 4 个领域 Agent，各自绑定工具集，工具回调业务 API 实现"读写业务数据"而非纯聊天。
 3. **三层长期记忆**：结构化画像（MySQL）+ 事实记忆（MySQL）+ 语义记忆（Qdrant 向量检索），对话后异步抽取更新。
-4. **RAG**：动作库/营养知识向量化，回答带来源。
+4. **RAG**：动作库/健身知识向量化，回答带来源。
 5. **可观测性**：LLM 调用全链路日志（token/耗时/tool 链），可定位检索 vs prompt 问题。
 6. **流式体验**：SSE 输出 token + tool 事件，前端逐字渲染与工具调用可视化。

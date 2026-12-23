@@ -311,10 +311,11 @@ def build_tools(user_id: int) -> dict:
 
     @tool
     @_guarded
-    def search_knowledge(query: str, top_k: int = 4) -> str:
-        """检索健身知识库（RAG）：动作库要领 + 营养/训练科学知识，返回最相关的片段。回答动作怎么做、训练方法、饮食营养问题时先查这里。"""
+    def search_knowledge(query: str, top_k: int = 5) -> str:
+        """检索健身知识库（RAG）：动作库要领 + 专业知识（训练原则/动作技术/营养/补剂/恢复/伤病与安全/特殊人群/体重管理/常见误区）。
+        回答动作怎么做、训练方法、饮食营养、补剂、恢复、伤病替代动作、特殊人群训练等问题前先查这里，返回片段含 ref 来源。"""
         try:
-            hits = rag.search_knowledge(query, max(1, min(int(top_k or 4), 5)))
+            hits = rag.search_knowledge(query, max(1, min(int(top_k or 5), 6)))
             return _dumps(hits, 2500)
         except Exception as e:  # noqa: BLE001
             return f"知识库暂不可用（{e}），请直接基于通用健身常识谨慎回答，并说明未检索到资料。"
