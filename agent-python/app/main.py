@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import time
 import traceback
@@ -7,26 +8,36 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import db, memory, rag
 from .agent import AGENT_LABELS, route_agent, stream_agent
 from .config import settings
 
-app = FastAPI(title="Fitness Agent Service", version="0.5.0")
+# 内部服务：关闭公开 API 文档，减少信息暴露
+app = FastAPI(title="Fitness Agent Service", version="0.5.1", docs_url=None, redoc_url=None, openapi_url=None)
 
 _bg_tasks: set[asyncio.Task] = set()
 
 
 class ChatRequest(BaseModel):
-    user_id: int
-    conversation_id: int | None = None
-    message: str
+    user_id: int = Field(gt=0)
+    conversation_id: int | None = Field(default=None, gt=0)
+    message: str = Field(min_length=1, max_length=2000)
 
 
 def check_token(request: Request) -> None:
-    if request.headers.get("X-Internal-Token") != settings.internal_token:
+    provided = request.headers.get("X-Internal-Token") or ""
+    if not hmac.compare_digest(provided, settings.internal_token or ""):
         raise HTTPException(status_code=401, detail="invalid internal token")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    return resp
 
 
 def sse(event: str, data: dict) -> str:
@@ -72,7 +83,7 @@ def delete_conversation(conv_id: int, user_id: int, request: Request):
 
 
 class RenameRequest(BaseModel):
-    title: str
+    title: str = Field(max_length=100)
 
 
 @app.put("/conversations/{conv_id}")

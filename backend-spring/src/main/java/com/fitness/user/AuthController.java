@@ -29,8 +29,13 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public Result<AuthResponse> login(@Valid @RequestBody LoginRequest req) {
-        return Result.ok(authService.login(req));
+    public Result<AuthResponse> login(@Valid @RequestBody LoginRequest req,
+                                      jakarta.servlet.http.HttpServletRequest request) {
+        String ip = request.getHeader("X-Real-IP");
+        if (ip == null || ip.isBlank()) {
+            ip = request.getRemoteAddr();
+        }
+        return Result.ok(authService.login(req, ip));
     }
 
     @GetMapping("/me")

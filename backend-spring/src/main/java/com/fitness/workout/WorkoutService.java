@@ -64,6 +64,8 @@ public class WorkoutService {
     }
 
     public PageVO<WorkoutSession> page(Long userId, LocalDate from, LocalDate to, long page, long size) {
+        long safePage = Math.max(1, page);
+        long safeSize = Math.max(1, Math.min(size, 100));
         LambdaQueryWrapper<WorkoutSession> qw = new LambdaQueryWrapper<>();
         qw.eq(WorkoutSession::getUserId, userId);
         if (from != null) {
@@ -73,8 +75,8 @@ public class WorkoutService {
             qw.lt(WorkoutSession::getStartedAt, to.plusDays(1).atStartOfDay());
         }
         qw.orderByDesc(WorkoutSession::getStartedAt);
-        Page<WorkoutSession> p = sessionMapper.selectPage(new Page<>(page, size), qw);
-        return new PageVO<>(p.getRecords(), p.getTotal(), page, size);
+        Page<WorkoutSession> p = sessionMapper.selectPage(new Page<>(safePage, safeSize), qw);
+        return new PageVO<>(p.getRecords(), p.getTotal(), safePage, safeSize);
     }
 
     public WorkoutDetailVO detail(Long userId, Long id) {
@@ -194,6 +196,9 @@ public class WorkoutService {
         Exercise ex = exerciseMapper.selectById(req.exerciseId());
         if (ex == null) {
             throw new BusinessException(404, "动作不存在");
+        }
+        if (ex.getIsCustom() != null && ex.getIsCustom() == 1 && !userId.equals(ex.getCreatedBy())) {
+            throw new BusinessException(403, "无权使用该动作");
         }
         int maxIndex = setMapper.selectList(new LambdaQueryWrapper<WorkoutSet>()
                         .eq(WorkoutSet::getSessionId, sessionId)

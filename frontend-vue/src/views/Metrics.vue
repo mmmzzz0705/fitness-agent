@@ -145,7 +145,7 @@ function render() {
   if (!chartEl.value) return
   if (!chart) chart = echarts.init(chartEl.value)
   chart.setOption({
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', renderMode: 'richText' },
     legend: { data: ['体重 (kg)', '体脂率 (%)'], top: 0 },
     grid: { left: 44, right: 44, top: 36, bottom: 28 },
     xAxis: { type: 'category', data: list.value.map((m) => m.recordDate), axisLine: { lineStyle: { color: '#EAECF0' } }, axisLabel: { color: '#98A2B3' } },

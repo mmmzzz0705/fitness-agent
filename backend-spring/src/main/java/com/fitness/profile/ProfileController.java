@@ -25,7 +25,7 @@ public class ProfileController {
     }
 
     @PutMapping
-    public Result<UserProfile> update(@RequestBody ProfileRequest req) {
+    public Result<UserProfile> update(@jakarta.validation.Valid @RequestBody ProfileRequest req) {
         return Result.ok(profileService.update(UserContext.userId(), req));
     }
 }

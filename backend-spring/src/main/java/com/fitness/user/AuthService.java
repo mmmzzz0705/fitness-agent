@@ -17,6 +17,7 @@ import java.time.Duration;
 public class AuthService {
 
     private static final int MAX_FAIL = 5;
+    private static final int MAX_IP_FAIL = 30;
     private static final Duration FAIL_WINDOW = Duration.ofMinutes(5);
 
     private final UserMapper userMapper;
@@ -47,11 +48,17 @@ public class AuthService {
         return buildAuthResponse(user);
     }
 
-    public AuthResponse login(LoginRequest req) {
-        String lockKey = "login:lock:" + req.username();
-        String failKey = "login:fail:" + req.username();
+    public AuthResponse login(LoginRequest req, String clientIp) {
+        String ip = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
+        String ipLockKey = "login:iplock:" + ip;
+        String ipFailKey = "login:ipfail:" + ip;
+        String lockKey = "login:lock:" + ip + ":" + req.username();
+        String failKey = "login:fail:" + ip + ":" + req.username();
 
-        // 连续失败 5 次锁定 5 分钟（Redis 不可用时降级为不限流，不影响登录）
+        // 连续失败 5 次锁定 5 分钟（按 IP+账号隔离，避免攻击者用他人用户名打满锁定）
+        if (isLocked(ipLockKey)) {
+            throw new BusinessException(429, "登录尝试过于频繁，请 " + lockMinutesLeft(ipLockKey) + " 分钟后再试");
+        }
         if (isLocked(lockKey)) {
             throw new BusinessException(429, "登录失败次数过多，请 " + lockMinutesLeft(lockKey) + " 分钟后再试");
         }
@@ -59,8 +66,9 @@ public class AuthService {
         User user = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, req.username()));
         if (user == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
-            recordFailure(failKey, lockKey);
-            if (isLocked(lockKey)) {
+            recordFailure(failKey, lockKey, MAX_FAIL);
+            recordFailure(ipFailKey, ipLockKey, MAX_IP_FAIL);
+            if (isLocked(lockKey) || isLocked(ipLockKey)) {
                 throw new BusinessException(429, "登录失败次数过多，请 5 分钟后再试");
             }
             throw new BusinessException(401, "用户名或密码错误");
@@ -103,13 +111,13 @@ public class AuthService {
         }
     }
 
-    private void recordFailure(String failKey, String lockKey) {
+    private void recordFailure(String failKey, String lockKey, int maxFail) {
         try {
             Long count = redis.opsForValue().increment(failKey);
             if (count != null && count == 1) {
                 redis.expire(failKey, FAIL_WINDOW);
             }
-            if (count != null && count >= MAX_FAIL) {
+            if (count != null && count >= maxFail) {
                 redis.opsForValue().set(lockKey, "1", FAIL_WINDOW);
                 redis.delete(failKey);
             }

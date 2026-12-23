@@ -53,7 +53,7 @@ public class ExerciseController {
 
     @GetMapping("/{id}")
     public Result<Exercise> get(@PathVariable Long id) {
-        return Result.ok(exerciseService.get(id));
+        return Result.ok(exerciseService.get(UserContext.userId(), id));
     }
 
     @PostMapping

@@ -1,4 +1,6 @@
 package com.fitness.workout.dto;
 
-public record CreateWorkoutRequest(String name) {
+import jakarta.validation.constraints.Size;
+
+public record CreateWorkoutRequest(@Size(max = 100) String name) {
 }

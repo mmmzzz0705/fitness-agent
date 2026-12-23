@@ -26,7 +26,10 @@ logging:
     level: "%5p [%X{traceId:-}]"
 
 springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:true}
   swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:true}
     path: /swagger-ui.html
 
 mybatis-plus:
@@ -39,7 +42,7 @@ mybatis-plus:
 fitness:
   jwt:
     secret: fitness-agent-jwt-secret-change-me-in-production-0123456789
-    expire-hours: 168
+    expire-hours: ${JWT_EXPIRE_HOURS:72}
   internal:
     token: fitness-internal-token-change-me
   agent:

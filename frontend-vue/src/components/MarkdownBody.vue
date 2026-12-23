@@ -19,7 +19,11 @@ const md = new MarkdownIt({
 
 const html = computed(() => {
   const raw = md.render(props.source || '')
-  return DOMPurify.sanitize(raw, { ADD_ATTR: ['target', 'rel'] })
+  return DOMPurify.sanitize(raw, {
+    FORBID_TAGS: ['style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link'],
+    FORBID_ATTR: ['style', 'onerror', 'onclick', 'onload'],
+    ALLOW_DATA_ATTR: false,
+  })
 })
 </script>
 

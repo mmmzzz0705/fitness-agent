@@ -39,7 +39,7 @@ public class WorkoutController {
     }
 
     @PostMapping
-    public Result<WorkoutSession> create(@RequestBody(required = false) CreateWorkoutRequest req) {
+    public Result<WorkoutSession> create(@Valid @RequestBody(required = false) CreateWorkoutRequest req) {
         return Result.ok(workoutService.create(UserContext.userId(),
                 req == null ? new CreateWorkoutRequest(null) : req));
     }
@@ -74,7 +74,7 @@ public class WorkoutController {
     }
 
     @PutMapping("/{id}")
-    public Result<WorkoutSession> update(@PathVariable Long id, @RequestBody UpdateWorkoutRequest req) {
+    public Result<WorkoutSession> update(@PathVariable Long id, @Valid @RequestBody UpdateWorkoutRequest req) {
         return Result.ok(workoutService.update(UserContext.userId(), id, req));
     }
 

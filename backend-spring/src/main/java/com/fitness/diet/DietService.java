@@ -31,14 +31,16 @@ public class DietService {
     }
 
     public PageVO<Food> foods(Long userId, String keyword, long page, long size) {
+        long safePage = Math.max(1, page);
+        long safeSize = Math.max(1, Math.min(size, 100));
         LambdaQueryWrapper<Food> qw = new LambdaQueryWrapper<>();
         qw.and(w -> w.isNull(Food::getCreatedBy).or().eq(Food::getCreatedBy, userId));
         if (keyword != null && !keyword.isBlank()) {
             qw.like(Food::getName, keyword.trim());
         }
         qw.orderByAsc(Food::getName);
-        Page<Food> p = foodMapper.selectPage(new Page<>(page, size), qw);
-        return new PageVO<>(p.getRecords(), p.getTotal(), page, size);
+        Page<Food> p = foodMapper.selectPage(new Page<>(safePage, safeSize), qw);
+        return new PageVO<>(p.getRecords(), p.getTotal(), safePage, safeSize);
     }
 
     public Food createFood(Long userId, FoodRequest req) {
@@ -75,6 +77,9 @@ public class DietService {
             Food f = foodMapper.selectById(req.foodId());
             if (f == null) {
                 throw new BusinessException(404, "食物不存在");
+            }
+            if (f.getCreatedBy() != null && !f.getCreatedBy().equals(userId)) {
+                throw new BusinessException(403, "无权使用该食物");
             }
             r.setFoodId(f.getId());
             r.setFoodName(f.getName());

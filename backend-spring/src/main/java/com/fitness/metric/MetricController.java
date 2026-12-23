@@ -43,7 +43,7 @@ public class MetricController {
     }
 
     @PostMapping
-    public Result<BodyMetric> upsert(@RequestBody MetricRequest req) {
+    public Result<BodyMetric> upsert(@jakarta.validation.Valid @RequestBody MetricRequest req) {
         if (req.weightKg() == null && req.bodyFatPct() == null) {
             throw new BusinessException(400, "体重和体脂至少填一个");
         }

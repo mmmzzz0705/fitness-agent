@@ -29,7 +29,7 @@
       </button>
     </form>
 
-    <div class="demo-hint">
+    <div v-if="showDemo" class="demo-hint">
       <span>演示账号：demo / demo1234</span>
       <button class="link-btn" @click="fillDemo">一键填入</button>
     </div>
@@ -45,6 +45,8 @@ import AuthLayout from '../components/AuthLayout.vue'
 import { login } from '../api/auth'
 
 const router = useRouter()
+// 仅本地开发或显式开启 VITE_SHOW_DEMO 时展示演示账号，生产环境默认隐藏
+const showDemo = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO === 'true'
 const username = ref('')
 const password = ref('')
 const showPwd = ref(false)

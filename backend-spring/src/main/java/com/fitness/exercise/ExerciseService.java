@@ -37,6 +37,8 @@ public class ExerciseService {
 
     public PageVO<Exercise> page(Long userId, String bodyPart, String subMuscle,
                                  String equipment, String equipmentGroup, String keyword, long page, long size) {
+        long safePage = Math.max(1, page);
+        long safeSize = Math.max(1, Math.min(size, 100));
         LambdaQueryWrapper<Exercise> qw = new LambdaQueryWrapper<>();
         qw.and(w -> w.eq(Exercise::getIsCustom, 0).or().eq(Exercise::getCreatedBy, userId));
         if (bodyPart != null && !bodyPart.isBlank()) {
@@ -57,8 +59,8 @@ public class ExerciseService {
             qw.and(w -> w.like(Exercise::getName, keyword).or().like(Exercise::getNameEn, keyword));
         }
         qw.orderByAsc(Exercise::getBodyPart).orderByAsc(Exercise::getSubMuscle).orderByAsc(Exercise::getName);
-        Page<Exercise> p = exerciseMapper.selectPage(new Page<>(page, size), qw);
-        return new PageVO<>(p.getRecords(), p.getTotal(), page, size);
+        Page<Exercise> p = exerciseMapper.selectPage(new Page<>(safePage, safeSize), qw);
+        return new PageVO<>(p.getRecords(), p.getTotal(), safePage, safeSize);
     }
 
     /** 供"添加动作"弹窗使用：按大类+子类分组，仅返回轻量字段 */
@@ -161,10 +163,13 @@ public class ExerciseService {
         return null;
     }
 
-    public Exercise get(Long id) {
+    public Exercise get(Long userId, Long id) {
         Exercise e = exerciseMapper.selectById(id);
         if (e == null) {
             throw new BusinessException(404, "动作不存在");
+        }
+        if (e.getIsCustom() != null && e.getIsCustom() == 1 && !userId.equals(e.getCreatedBy())) {
+            throw new BusinessException(403, "无权访问该动作");
         }
         return e;
     }

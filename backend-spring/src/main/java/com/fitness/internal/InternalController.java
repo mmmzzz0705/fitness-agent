@@ -75,7 +75,7 @@ public class InternalController {
     }
 
     @PutMapping("/users/{userId}/profile")
-    public Result<UserProfile> updateProfile(@PathVariable Long userId, @RequestBody ProfileRequest req) {
+    public Result<UserProfile> updateProfile(@PathVariable Long userId, @Valid @RequestBody ProfileRequest req) {
         return Result.ok(profileService.update(userId, req));
     }
 
@@ -205,16 +205,29 @@ public class InternalController {
         if (req.exercises() == null || req.exercises().isEmpty()) {
             throw new BusinessException(400, "至少需要一个动作");
         }
+        if (req.exercises().size() > 30) {
+            throw new BusinessException(400, "单次训练最多记录 30 个动作");
+        }
         String name = req.name() == null || req.name().isBlank() ? "训练" : req.name().trim();
+        if (name.length() > 100) {
+            throw new BusinessException(400, "训练名称过长");
+        }
         WorkoutSession session = workoutService.create(userId, new CreateWorkoutRequest(name));
         try {
+            int totalSets = 0;
             for (QuickLogExercise ex : req.exercises()) {
                 if (ex.exerciseId() == null || ex.sets() == null) {
                     continue;
                 }
+                if (ex.sets().size() > 30) {
+                    throw new BusinessException(400, "单个动作最多记录 30 组");
+                }
                 for (QuickLogSet st : ex.sets()) {
                     if (st.reps() == null || st.reps() <= 0) {
                         continue;
+                    }
+                    if (++totalSets > 200) {
+                        throw new BusinessException(400, "单次训练组数过多");
                     }
                     workoutService.addSet(userId, session.getId(), new AddSetRequest(
                             ex.exerciseId(), st.reps(), st.weightKg(), st.rpe(),

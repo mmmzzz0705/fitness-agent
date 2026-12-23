@@ -50,7 +50,7 @@ public class PlanService {
         p.setStatus("DRAFT");
         p.setCreatedByAgent(0);
         planMapper.insert(p);
-        saveDays(p.getId(), req.days());
+        saveDays(p.getId(), req.days(), userId);
         return p;
     }
 
@@ -60,7 +60,7 @@ public class PlanService {
         applyPlan(p, req);
         planMapper.updateById(p);
         deleteDays(id);
-        saveDays(id, req.days());
+        saveDays(id, req.days(), userId);
         return p;
     }
 
@@ -130,11 +130,11 @@ public class PlanService {
         }
     }
 
-    private void saveDays(Long planId, List<PlanDayRequest> days) {
+    private void saveDays(Long planId, List<PlanDayRequest> days, Long userId) {
         if (days == null || days.isEmpty()) {
             return;
         }
-        // 校验动作 id 真实存在，避免 Agent 编造 id 写入脏计划
+        // 校验动作 id 真实存在且对当前用户可见，避免 Agent 编造 id 或引用他人自定义动作
         List<Long> allIds = days.stream()
                 .filter(d -> d.exercises() != null)
                 .flatMap(d -> d.exercises().stream())
@@ -143,9 +143,14 @@ public class PlanService {
                 .distinct()
                 .collect(Collectors.toList());
         if (!allIds.isEmpty()) {
-            long found = exerciseMapper.selectBatchIds(allIds).size();
-            if (found != allIds.size()) {
+            List<Exercise> foundList = exerciseMapper.selectBatchIds(allIds);
+            if (foundList.size() != allIds.size()) {
                 throw new BusinessException(400, "计划中包含不存在的动作 id，请先通过动作搜索确认");
+            }
+            for (Exercise ex : foundList) {
+                if (ex.getIsCustom() != null && ex.getIsCustom() == 1 && !userId.equals(ex.getCreatedBy())) {
+                    throw new BusinessException(403, "计划中包含无权使用的自定义动作");
+                }
             }
         }
         int idx = 0;

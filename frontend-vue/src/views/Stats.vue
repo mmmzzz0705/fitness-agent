@@ -105,7 +105,7 @@ function renderVolume() {
   if (!volumeEl.value) return
   if (!volumeChart) volumeChart = echarts.init(volumeEl.value)
   volumeChart.setOption({
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', renderMode: 'richText' },
     grid: { left: 48, right: 16, top: 16, bottom: 28 },
     xAxis: { type: 'category', data: volume.value.map((v) => v.date), axisLine: { lineStyle: { color: '#EAECF0' } }, axisLabel: { color: '#98A2B3' } },
     yAxis: { type: 'value', axisLabel: { color: '#98A2B3' }, splitLine: { lineStyle: { color: '#F2F4F7' } } },
@@ -123,7 +123,7 @@ function renderMuscle() {
   if (!muscleChart) muscleChart = echarts.init(muscleEl.value)
   const palette = ['#FF5A1F', '#2E90FA', '#12B76A', '#F79009', '#7A5AF8', '#F04438', '#0E9384', '#98A2B3']
   muscleChart.setOption({
-    tooltip: { trigger: 'item', formatter: '{b}: {c} kg ({d}%)' },
+    tooltip: { trigger: 'item', renderMode: 'richText', formatter: '{b}: {c} kg ({d}%)' },
     legend: { bottom: 0, textStyle: { color: '#475467', fontSize: 11 } },
     color: palette,
     series: [{
@@ -141,7 +141,7 @@ function renderHistory() {
   if (!historyEl.value) return
   if (!historyChart) historyChart = echarts.init(historyEl.value)
   historyChart.setOption({
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', renderMode: 'richText' },
     legend: { data: ['1RM 估算', '最大重量'], top: 0 },
     grid: { left: 48, right: 20, top: 36, bottom: 28 },
     xAxis: { type: 'category', data: history.value.map((h) => h.date), axisLine: { lineStyle: { color: '#EAECF0' } }, axisLabel: { color: '#98A2B3' } },
