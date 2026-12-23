@@ -15,6 +15,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Lint (checkstyle)
+        working-directory: backend-spring
+        # 先告警后阻断：默认仅告警，仓库变量 LINT_BLOCKING=true 后转为阻断
+        continue-on-error: ${{ vars.LINT_BLOCKING != 'true' }}
+        run: mvn -B checkstyle:check -Dcheckstyle.failOnViolation=${{ vars.LINT_BLOCKING == 'true' }}
       - name: Test backend
         working-directory: backend-spring
         run: mvn -B test

@@ -73,7 +73,9 @@ public class AgentProxyService {
                         if (line.startsWith("event:")) {
                             event = line.substring(6).trim();
                         } else if (line.startsWith("data:")) {
-                            if (data.length() > 0) data.append('\n');
+                            if (data.length() > 0) {
+                                data.append('\n');
+                            }
                             data.append(line.substring(5).trim());
                         } else if (line.isEmpty()) {
                             if (data.length() > 0) {
