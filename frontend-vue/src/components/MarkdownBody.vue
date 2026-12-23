@@ -1,4 +1,5 @@
 <template>
+  <!-- eslint-disable-next-line vue/no-v-html -- html 已由 DOMPurify.sanitize 消毒 -->
   <div class="md-body" v-html="html"></div>
 </template>
 
