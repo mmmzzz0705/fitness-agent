@@ -7,20 +7,29 @@ import com.fitness.user.dto.AuthResponse;
 import com.fitness.user.dto.LoginRequest;
 import com.fitness.user.dto.RegisterRequest;
 import com.fitness.user.dto.UserVO;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.time.Duration;
 
 @Service
 public class AuthService {
 
+    private static final int MAX_FAIL = 5;
+    private static final Duration FAIL_WINDOW = Duration.ofMinutes(5);
+
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final StringRedisTemplate redis;
 
-    public AuthService(UserMapper userMapper, PasswordEncoder passwordEncoder, JwtUtil jwtUtil) {
+    public AuthService(UserMapper userMapper, PasswordEncoder passwordEncoder, JwtUtil jwtUtil,
+                       StringRedisTemplate redis) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
+        this.redis = redis;
     }
 
     public AuthResponse register(RegisterRequest req) {
@@ -39,11 +48,24 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest req) {
+        String lockKey = "login:lock:" + req.username();
+        String failKey = "login:fail:" + req.username();
+
+        // 连续失败 5 次锁定 5 分钟（Redis 不可用时降级为不限流，不影响登录）
+        if (isLocked(lockKey)) {
+            throw new BusinessException(429, "登录失败次数过多，请 " + lockMinutesLeft(lockKey) + " 分钟后再试");
+        }
+
         User user = userMapper.selectOne(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, req.username()));
         if (user == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            recordFailure(failKey, lockKey);
+            if (isLocked(lockKey)) {
+                throw new BusinessException(429, "登录失败次数过多，请 5 分钟后再试");
+            }
             throw new BusinessException(401, "用户名或密码错误");
         }
+        clearFailures(failKey);
         return buildAuthResponse(user);
     }
 
@@ -62,5 +84,44 @@ public class AuthService {
 
     private UserVO toVO(User user) {
         return new UserVO(user.getId(), user.getUsername(), user.getNickname(), user.getAvatarUrl());
+    }
+
+    private boolean isLocked(String lockKey) {
+        try {
+            return Boolean.TRUE.equals(redis.hasKey(lockKey));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private long lockMinutesLeft(String lockKey) {
+        try {
+            Long ttl = redis.getExpire(lockKey);
+            return ttl != null && ttl > 0 ? (ttl + 59) / 60 : 5;
+        } catch (Exception e) {
+            return 5;
+        }
+    }
+
+    private void recordFailure(String failKey, String lockKey) {
+        try {
+            Long count = redis.opsForValue().increment(failKey);
+            if (count != null && count == 1) {
+                redis.expire(failKey, FAIL_WINDOW);
+            }
+            if (count != null && count >= MAX_FAIL) {
+                redis.opsForValue().set(lockKey, "1", FAIL_WINDOW);
+                redis.delete(failKey);
+            }
+        } catch (Exception ignored) {
+            // Redis 异常时不做限流
+        }
+    }
+
+    private void clearFailures(String failKey) {
+        try {
+            redis.delete(failKey);
+        } catch (Exception ignored) {
+        }
     }
 }

@@ -11,7 +11,7 @@ import httpx
 
 BASE = os.environ.get("BASE_URL", "http://localhost:8080")
 API = BASE + "/api/v1"
-USERNAME, PASSWORD = "demo", "demo123"
+USERNAME, PASSWORD = "demo", "demo1234"
 
 
 def main():

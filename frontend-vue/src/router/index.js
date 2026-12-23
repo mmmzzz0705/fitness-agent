@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { isTokenValid } from '../utils/auth'
 
 const Login = () => import('../views/Login.vue')
 const Register = () => import('../views/Register.vue')
@@ -40,7 +41,15 @@ const routes = [
 const router = createRouter({ history: createWebHistory(), routes })
 
 router.beforeEach((to) => {
-  if (to.meta.requiresAuth && !localStorage.getItem('token')) return '/login'
+  const authed = isTokenValid(localStorage.getItem('token'))
+  if (to.meta.requiresAuth && !authed) {
+    if (localStorage.getItem('token')) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+    }
+    return '/login'
+  }
+  if ((to.path === '/login' || to.path === '/register') && authed) return '/dashboard'
   return true
 })
 

@@ -30,7 +30,7 @@
     </form>
 
     <div class="demo-hint">
-      <span>演示账号：demo / demo123</span>
+      <span>演示账号：demo / demo1234</span>
       <button class="link-btn" @click="fillDemo">一键填入</button>
     </div>
 
@@ -53,7 +53,7 @@ const error = ref('')
 
 function fillDemo() {
   username.value = 'demo'
-  password.value = 'demo123'
+  password.value = 'demo1234'
   error.value = ''
 }
 

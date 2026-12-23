@@ -7,7 +7,7 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <circle cx="12" cy="8" r="4" /><path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" />
           </svg>
-          <input id="reg-username" class="input" v-model.trim="username" placeholder="3-50 位，登录用" autocomplete="username" autofocus />
+          <input id="reg-username" class="input" v-model.trim="username" placeholder="3-20 位字母、数字或下划线" autocomplete="username" autofocus />
         </div>
       </div>
 
@@ -27,7 +27,7 @@
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
           </svg>
-          <input id="reg-password" class="input" :type="showPwd ? 'text' : 'password'" v-model="password" placeholder="至少 6 位" autocomplete="new-password" />
+          <input id="reg-password" class="input" :type="showPwd ? 'text' : 'password'" v-model="password" placeholder="至少 8 位，含字母和数字" autocomplete="new-password" />
           <button type="button" class="toggle" @click="showPwd = !showPwd">{{ showPwd ? '隐藏' : '显示' }}</button>
         </div>
       </div>
@@ -69,8 +69,9 @@ const loading = ref(false)
 const error = ref('')
 
 function validate() {
-  if (username.value.length < 3 || username.value.length > 50) return '用户名长度需为 3-50 位'
-  if (password.value.length < 6) return '密码至少 6 位'
+  if (!/^[a-zA-Z0-9_]{3,20}$/.test(username.value)) return '用户名需为 3-20 位字母、数字或下划线'
+  if (password.value.length < 8) return '密码长度至少 8 位'
+  if (!/(?=.*[A-Za-z])(?=.*\d)/.test(password.value)) return '密码需同时包含字母和数字'
   if (password.value !== confirm.value) return '两次输入的密码不一致'
   return ''
 }
