@@ -1,6 +1,15 @@
-"""长期记忆：结构化画像（Spring user_profile）+ 事实记忆（MySQL agent_memory）+ 语义记忆（Qdrant user_memory）。"""
+"""长期记忆：结构化画像（Spring user_profile）+ 事实记忆（MySQL agent_memory）+ 语义记忆（Qdrant user_memory）。
+
+P0 调整：
+- 画像格式化补齐饮食目标/性别/年龄（营养教练不再看不到用户配置的目标）
+- 事实记忆改为「可覆盖」：抽取时传入已有事实，冲突/过时项通过 remove_fact_ids 删除
+- 检索时过滤与画像重复的旧事实；画像在 prompt 中标注为权威
+- 所有同步 IO（pymysql / httpx）放入线程池，避免阻塞 FastAPI 事件循环
+"""
+import asyncio
 import json
 import re
+from datetime import date
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -8,14 +17,18 @@ from langchain_openai import ChatOpenAI
 from . import db, rag, spring_client
 from .config import settings
 
-EXTRACT_PROMPT = """你是用户记忆抽取器。根据这一轮对话，抽取值得长期记住的用户信息，只输出 JSON：
+EXTRACT_PROMPT = """你是用户记忆抽取器。输入包含：本轮对话、用户当前画像、已有事实记忆列表（含 id）。
+只输出 JSON：
 {
   "facts": [{"type": "PREFERENCE|INJURY|GOAL|FACT", "content": "一句中文事实", "importance": 1-5}],
+  "remove_fact_ids": [需要删除的旧事实 id],
   "profile_updates": {"goal": "增肌|减脂|力量|耐力|综合", "experience_level": "BEGINNER|INTERMEDIATE|ADVANCED", "weekly_frequency": 3, "equipment": "可用器械", "injuries": "伤病/限制", "preferences": "偏好", "height_cm": 175, "weight_kg": 70},
   "summary": "本轮对话的一句话摘要（含用户目标/偏好/结论，用于后续语义检索）"
 }
 规则：
-- 只抽取用户明确说出的信息，不要臆测；没有就 facts 为空数组、profile_updates 为空对象。
+- 用户画像字段是权威：画像里已有的信息（目标、水平、每周频率、器械、伤病、身高体重、饮食目标）不要再写成 facts。
+- 只抽取用户明确说出的新信息，不要臆测；没有就 facts 为空数组、remove_fact_ids 为空数组、profile_updates 为空对象。
+- 如果本轮信息与已有事实冲突（如器械变了、伤病恢复、频率变化），把冲突旧事实的 id 放进 remove_fact_ids，并写入新事实或更新画像。
 - profile_updates 只填本轮明确提到的字段，未提到的字段不要出现。
 - summary 必须是完整的一句中文。"""
 
@@ -56,6 +69,8 @@ def format_profile(profile: dict) -> str:
         return "暂无（用户尚未填写画像）"
     rows = [
         ("goal", "目标"),
+        ("gender", "性别"),
+        ("birthYear", "出生年份"),
         ("experienceLevel", "训练水平"),
         ("weeklyFrequency", "每周训练次数"),
         ("heightCm", "身高 cm"),
@@ -63,6 +78,10 @@ def format_profile(profile: dict) -> str:
         ("equipment", "可用器械"),
         ("injuries", "伤病/限制"),
         ("preferences", "偏好"),
+        ("dailyCalories", "每日热量目标 kcal"),
+        ("proteinG", "每日蛋白目标 g"),
+        ("carbsG", "每日碳水目标 g"),
+        ("fatG", "每日脂肪目标 g"),
     ]
     level = {"BEGINNER": "新手", "INTERMEDIATE": "中级", "ADVANCED": "高级"}
     lines = []
@@ -72,14 +91,38 @@ def format_profile(profile: dict) -> str:
             continue
         if key == "experienceLevel":
             v = level.get(v, v)
+        if key == "birthYear":
+            try:
+                v = f"{v}（约 {date.today().year - int(v)} 岁）"
+            except Exception:
+                pass
         lines.append(f"- {label}：{v}")
     return "\n".join(lines) if lines else "暂无（用户尚未填写画像）"
 
 
-def retrieve_memories(user_id: int, query: str) -> list[str]:
+def _redundant(fact: dict, profile: dict) -> bool:
+    """过滤与画像重复/明显过时的旧事实（画像为权威）。"""
+    if not profile:
+        return False
+    mt = fact.get("memory_type") or ""
+    content = fact.get("content") or ""
+    if mt == "GOAL" and profile.get("goal"):
+        return True
+    if profile.get("equipment") and "器械" in content:
+        return True
+    if profile.get("weeklyFrequency") and "每周" in content and ("次" in content or "练" in content):
+        return True
+    if profile.get("injuries") and mt == "INJURY" and "旧伤" in content:
+        return True
+    return False
+
+
+def retrieve_memories(user_id: int, query: str, profile: dict | None = None) -> list[str]:
     memories: list[str] = []
     try:
         for m in db.list_memories(user_id, 10):
+            if _redundant(m, profile or {}):
+                continue
             memories.append(f"[{m['memory_type']}] {m['content']}")
     except Exception:
         pass
@@ -103,9 +146,20 @@ async def extract_and_store(user_id: int, conversation_id: int, user_text: str,
             temperature=0,
             streaming=False,
         )
+        profile = await asyncio.to_thread(get_profile, user_id)
+        existing = await asyncio.to_thread(db.list_memories, user_id, 50)
+        existing_brief = [
+            {"id": m["id"], "type": m.get("memory_type"), "content": m.get("content")}
+            for m in existing
+        ]
+        user_payload = (
+            f"当前画像：{json.dumps(profile, ensure_ascii=False, default=str)}\n"
+            f"已有事实：{json.dumps(existing_brief, ensure_ascii=False)}\n\n"
+            f"用户：{user_text}\n助手：{assistant_text[:1500]}"
+        )
         resp = await llm.ainvoke([
             SystemMessage(content=EXTRACT_PROMPT),
-            HumanMessage(content=f"用户：{user_text}\n助手：{assistant_text[:1500]}"),
+            HumanMessage(content=user_payload[:4000]),
         ])
         text = resp.content if isinstance(resp.content, str) else str(resp.content)
         m = re.search(r"\{.*\}", text, re.S)
@@ -113,27 +167,34 @@ async def extract_and_store(user_id: int, conversation_id: int, user_text: str,
             return
         data = json.loads(m.group(0))
 
+        for fid in data.get("remove_fact_ids") or []:
+            try:
+                await asyncio.to_thread(db.delete_memory_row, user_id, int(fid))
+            except Exception:
+                pass
+
         for fact in data.get("facts") or []:
             content = (fact.get("content") or "").strip()
             if not content:
                 continue
             try:
-                db.add_memory_row(user_id, fact.get("type") or "FACT", content,
-                                  int(fact.get("importance") or 3), source_message_id)
+                await asyncio.to_thread(
+                    db.add_memory_row, user_id, fact.get("type") or "FACT", content,
+                    int(fact.get("importance") or 3), source_message_id)
             except Exception:
                 pass
 
         updates = data.get("profile_updates") or {}
         if updates:
             try:
-                update_profile(user_id, updates)
+                await asyncio.to_thread(update_profile, user_id, updates)
             except Exception:
                 pass
 
         summary = (data.get("summary") or "").strip()
         if summary:
             try:
-                rag.add_user_memory(user_id, summary)
+                await asyncio.to_thread(rag.add_user_memory, user_id, summary)
             except Exception:
                 pass
     except Exception as e:  # noqa: BLE001

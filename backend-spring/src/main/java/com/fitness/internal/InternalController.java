@@ -1,11 +1,15 @@
 package com.fitness.internal;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fitness.common.BusinessException;
 import com.fitness.common.Result;
 import com.fitness.diet.DietRecord;
 import com.fitness.diet.DietService;
 import com.fitness.diet.dto.AddDietRequest;
 import com.fitness.diet.dto.DietDayVO;
 import com.fitness.exercise.ExerciseMapper;
+import com.fitness.metric.BodyMetric;
+import com.fitness.metric.BodyMetricMapper;
 import com.fitness.plan.PlanService;
 import com.fitness.plan.TrainingPlan;
 import com.fitness.plan.dto.PlanRequest;
@@ -14,6 +18,9 @@ import com.fitness.profile.UserProfile;
 import com.fitness.profile.dto.ProfileRequest;
 import com.fitness.stats.StatsMapper;
 import com.fitness.workout.WorkoutService;
+import com.fitness.workout.WorkoutSession;
+import com.fitness.workout.dto.AddSetRequest;
+import com.fitness.workout.dto.CreateWorkoutRequest;
 import com.fitness.workout.dto.WorkoutDetailVO;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -26,12 +33,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** 供 Python Agent 回调的内部接口，由 InternalTokenFilter 校验 X-Internal-Token */
@@ -45,16 +54,19 @@ public class InternalController {
     private final DietService dietService;
     private final PlanService planService;
     private final ProfileService profileService;
+    private final BodyMetricMapper metricMapper;
 
     public InternalController(WorkoutService workoutService, StatsMapper statsMapper,
                               ExerciseMapper exerciseMapper, DietService dietService,
-                              PlanService planService, ProfileService profileService) {
+                              PlanService planService, ProfileService profileService,
+                              BodyMetricMapper metricMapper) {
         this.workoutService = workoutService;
         this.statsMapper = statsMapper;
         this.exerciseMapper = exerciseMapper;
         this.dietService = dietService;
         this.planService = planService;
         this.profileService = profileService;
+        this.metricMapper = metricMapper;
     }
 
     @GetMapping("/users/{userId}/profile")
@@ -110,11 +122,113 @@ public class InternalController {
 
     @GetMapping("/exercises")
     public Result<List<Map<String, Object>>> exercises(@RequestParam(required = false) String keyword,
+                                                       @RequestParam(required = false) String bodyPart,
+                                                       @RequestParam(required = false) String equipment,
                                                        @RequestParam(defaultValue = "10") int limit) {
-        String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
-        List<Map<String, Object>> rows = exerciseMapper.pickerRows(null, kw);
-        int max = Math.max(1, Math.min(limit, 30));
+        String bp = blankToNull(bodyPart);
+        String eq = blankToNull(equipment);
+        List<String> terms = new ArrayList<>();
+        if (keyword != null && !keyword.isBlank()) {
+            for (String t : keyword.trim().split("[\\s,，、/+]+")) {
+                if (!t.isBlank()) {
+                    terms.add(t.trim());
+                }
+            }
+        }
+        int max = Math.max(1, Math.min(limit, 20));
+        List<Map<String, Object>> rows = exerciseMapper.searchForAgent(terms, bp, eq, 80);
+        if (!terms.isEmpty()) {
+            rows.sort((a, b) -> Integer.compare(matchScore(b, terms), matchScore(a, terms)));
+        }
         return Result.ok(rows.size() > max ? rows.subList(0, max) : rows);
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
+    private static int matchScore(Map<String, Object> row, List<String> terms) {
+        String name = String.valueOf(row.getOrDefault("name", "")).toLowerCase(Locale.ROOT);
+        String nameEn = String.valueOf(row.getOrDefault("nameEn", "")).toLowerCase(Locale.ROOT);
+        int score = 0;
+        for (String term : terms) {
+            String t = term.toLowerCase(Locale.ROOT);
+            if (name.contains(t)) {
+                score += 2;
+            } else if (nameEn.contains(t)) {
+                score += 1;
+            }
+        }
+        return score;
+    }
+
+    @GetMapping("/users/{userId}/plans")
+    public Result<List<TrainingPlan>> plans(@PathVariable Long userId) {
+        return Result.ok(planService.list(userId));
+    }
+
+    @GetMapping("/users/{userId}/plans/{id}")
+    public Result<Object> planDetail(@PathVariable Long userId, @PathVariable Long id) {
+        return Result.ok(planService.detail(userId, id));
+    }
+
+    @PutMapping("/users/{userId}/plans/{id}")
+    public Result<TrainingPlan> updatePlan(@PathVariable Long userId, @PathVariable Long id,
+                                           @Valid @RequestBody PlanRequest req) {
+        return Result.ok(planService.update(userId, id, req));
+    }
+
+    @PostMapping("/users/{userId}/plans/{id}/activate")
+    public Result<TrainingPlan> activatePlan(@PathVariable Long userId, @PathVariable Long id) {
+        return Result.ok(planService.activate(userId, id));
+    }
+
+    @GetMapping("/users/{userId}/metrics")
+    public Result<List<BodyMetric>> metrics(@PathVariable Long userId) {
+        return Result.ok(metricMapper.selectList(new LambdaQueryWrapper<BodyMetric>()
+                .eq(BodyMetric::getUserId, userId)
+                .orderByAsc(BodyMetric::getRecordDate)));
+    }
+
+    public record QuickLogSet(BigDecimal weightKg, Integer reps, BigDecimal rpe, Integer isWarmup) {
+    }
+
+    public record QuickLogExercise(Long exerciseId, List<QuickLogSet> sets) {
+    }
+
+    public record QuickLogRequest(String name, List<QuickLogExercise> exercises) {
+    }
+
+    /** 口述训练一次性落库：建 session → 写组 → 结束 */
+    @PostMapping("/users/{userId}/workouts/quick-log")
+    public Result<WorkoutSession> quickLog(@PathVariable Long userId, @RequestBody QuickLogRequest req) {
+        if (req.exercises() == null || req.exercises().isEmpty()) {
+            throw new BusinessException(400, "至少需要一个动作");
+        }
+        String name = req.name() == null || req.name().isBlank() ? "训练" : req.name().trim();
+        WorkoutSession session = workoutService.create(userId, new CreateWorkoutRequest(name));
+        try {
+            for (QuickLogExercise ex : req.exercises()) {
+                if (ex.exerciseId() == null || ex.sets() == null) {
+                    continue;
+                }
+                for (QuickLogSet st : ex.sets()) {
+                    if (st.reps() == null || st.reps() <= 0) {
+                        continue;
+                    }
+                    workoutService.addSet(userId, session.getId(), new AddSetRequest(
+                            ex.exerciseId(), st.reps(), st.weightKg(), st.rpe(),
+                            st.isWarmup() == null ? 0 : st.isWarmup(), null));
+                }
+            }
+            return Result.ok(workoutService.finish(userId, session.getId()));
+        } catch (RuntimeException e) {
+            try {
+                workoutService.delete(userId, session.getId());
+            } catch (RuntimeException ignored) {
+            }
+            throw e;
+        }
     }
 
     @PostMapping("/users/{userId}/plans")

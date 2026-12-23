@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+import traceback
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
@@ -9,10 +10,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel
 
 from . import db, memory, rag
-from .agent import AGENT_LABELS, build_graph
+from .agent import AGENT_LABELS, route_agent, stream_agent
 from .config import settings
 
-app = FastAPI(title="Fitness Agent Service", version="0.4.0")
+app = FastAPI(title="Fitness Agent Service", version="0.5.0")
+
+_bg_tasks: set[asyncio.Task] = set()
 
 
 class ChatRequest(BaseModel):
@@ -112,17 +115,19 @@ def clear_memories(user_id: int, request: Request):
 @app.post("/chat")
 async def chat(req: ChatRequest, request: Request):
     check_token(request)
+    if not req.message or not req.message.strip():
+        raise HTTPException(status_code=400, detail="message is empty")
 
     conv_id = req.conversation_id
     if not conv_id:
-        conv_id = db.create_conversation(req.user_id, req.message.strip()[:30] or "新会话")
+        conv_id = await asyncio.to_thread(db.create_conversation, req.user_id, req.message.strip()[:30] or "新会话")
     else:
-        conv = db.get_conversation(conv_id)
+        conv = await asyncio.to_thread(db.get_conversation, conv_id)
         if not conv or conv["user_id"] != req.user_id:
             raise HTTPException(status_code=404, detail="conversation not found")
 
-    db.add_message(conv_id, "USER", req.message)
-    history = db.list_messages(conv_id, req.user_id)
+    await asyncio.to_thread(db.add_message, conv_id, "USER", req.message)
+    history = await asyncio.to_thread(db.list_messages, conv_id, req.user_id)
     lc_messages = [
         HumanMessage(content=m["content"] or "") if m["role"] == "USER" else AIMessage(content=m["content"] or "")
         for m in history
@@ -133,86 +138,50 @@ async def chat(req: ChatRequest, request: Request):
     if len(lc_messages) > MAX_HISTORY_MESSAGES:
         lc_messages = lc_messages[-MAX_HISTORY_MESSAGES:]
 
+    # 路由参考最近几轮上下文（不含刚写入的当前消息）
+    prev = lc_messages[:-1][-4:]
+    history_text = "\n".join(
+        f"{'用户' if isinstance(m, HumanMessage) else '助手'}：{str(m.content)[:200]}" for m in prev
+    )
+
     # 加载长期记忆：结构化画像 + 事实记忆 + 语义记忆检索
     profile = await asyncio.to_thread(memory.get_profile, req.user_id)
-    memories = await asyncio.to_thread(memory.retrieve_memories, req.user_id, req.message)
+    memories = await asyncio.to_thread(memory.retrieve_memories, req.user_id, req.message, profile)
 
     async def event_gen():
-        graph = build_graph(req.user_id)
         started = time.time()
         tokens_in = 0
         tokens_out = 0
         tool_calls: list[dict] = []
+        artifacts: list[dict] = []
         final_text = ""
-        last_content = ""
         current_agent = "coach"
-        agent_emitted = False
-        max_attempts = 3
         try:
-            for attempt in range(max_attempts):
-                try:
-                    async for event in graph.astream_events(
-                        {"messages": lc_messages, "profile": profile, "memories": memories, "agent": ""},
-                        version="v2",
-                    ):
-                        kind = event.get("event")
-                        name = event.get("name")
-                        if kind == "on_chain_end" and name == "router":
-                            out = event.get("data", {}).get("output") or {}
-                            if isinstance(out, dict) and out.get("agent") in AGENT_LABELS:
-                                current_agent = out["agent"]
-                            if not agent_emitted:
-                                agent_emitted = True
-                                yield sse("agent", {"agent": current_agent, "label": AGENT_LABELS[current_agent]})
-                        elif kind == "on_chat_model_stream":
-                            content = _text_of(event["data"]["chunk"].content)
-                            if content:
-                                final_text += content
-                                yield sse("token", {"content": content})
-                        elif kind == "on_chat_model_end":
-                            out = event["data"].get("output")
-                            usage = getattr(out, "usage_metadata", None) or {}
-                            tokens_in += usage.get("input_tokens", 0) or 0
-                            tokens_out += usage.get("output_tokens", 0) or 0
-                            text = _text_of(getattr(out, "content", ""))
-                            if text:
-                                last_content = text
-                        elif kind == "on_tool_start":
-                            args = event["data"].get("input") or {}
-                            tool_calls.append({"name": name, "input": args})
-                            yield sse("tool_call", {"name": name, "args": args})
-                        elif kind == "on_tool_end":
-                            output = event["data"].get("output")
-                            text = str(getattr(output, "content", output))
-                            yield sse("tool_result", {"name": name, "result": text[:600]})
-                    break
-                except Exception as e:  # noqa: BLE001
-                    msg = str(e)
-                    # DeepSeek 流式并行工具调用偶发 400：重置状态后自动重试
-                    retryable = ("tool_calls" in msg and "tool_call_id" in msg) or "insufficient tool messages" in msg
-                    if attempt < max_attempts - 1 and retryable:
-                        final_text = ""
-                        last_content = ""
-                        tokens_in = 0
-                        tokens_out = 0
-                        tool_calls.clear()
-                        yield sse("reset", {"attempt": attempt + 1})
-                        await asyncio.sleep(0.5)
-                        continue
-                    raise
+            current_agent = await route_agent(req.message, history_text)
+            yield sse("agent", {"agent": current_agent, "label": AGENT_LABELS[current_agent]})
 
-            if not final_text and last_content:
-                final_text = last_content
-                yield sse("token", {"content": last_content})
+            async for ev, data in stream_agent(current_agent, req.user_id, lc_messages, profile, memories):
+                if ev == "final":
+                    final_text = data.get("text") or ""
+                    tool_calls = data.get("tool_calls") or []
+                    artifacts = data.get("artifacts") or []
+                    tokens_in = data.get("tokens_in") or 0
+                    tokens_out = data.get("tokens_out") or 0
+                else:
+                    yield sse(ev, data)
 
-            db.touch_conversation(conv_id)
-            msg_id = db.add_message(
-                conv_id, "ASSISTANT", final_text, agent_name=current_agent,
-                tool_calls=tool_calls or None, tokens_in=tokens_in, tokens_out=tokens_out,
+            if not final_text:
+                final_text = "（没有返回内容）"
+                yield sse("token", {"content": final_text})
+
+            await asyncio.to_thread(db.touch_conversation, conv_id)
+            msg_id = await asyncio.to_thread(
+                db.add_message, conv_id, "ASSISTANT", final_text, current_agent,
+                tool_calls or None, tokens_in, tokens_out,
             )
-            db.log_llm(
-                req.user_id, conv_id, current_agent, settings.llm_model, tokens_in, tokens_out,
-                int((time.time() - started) * 1000), tool_calls or None,
+            await asyncio.to_thread(
+                db.log_llm, req.user_id, conv_id, current_agent, settings.llm_model,
+                tokens_in, tokens_out, int((time.time() - started) * 1000), tool_calls or None,
             )
             yield sse("done", {
                 "conversationId": conv_id,
@@ -221,17 +190,24 @@ async def chat(req: ChatRequest, request: Request):
                 "label": AGENT_LABELS[current_agent],
                 "tokensIn": tokens_in,
                 "tokensOut": tokens_out,
+                "artifacts": artifacts,
             })
-            # 异步抽取长期记忆（不阻塞响应）
-            asyncio.create_task(memory.extract_and_store(
+            # 异步抽取长期记忆（不阻塞响应，保留强引用防 GC）
+            task = asyncio.create_task(memory.extract_and_store(
                 req.user_id, conv_id, req.message, final_text, msg_id))
+            _bg_tasks.add(task)
+            task.add_done_callback(_bg_tasks.discard)
         except Exception as e:  # noqa: BLE001
-            db.log_llm(
-                req.user_id, conv_id, current_agent, settings.llm_model, tokens_in, tokens_out,
-                int((time.time() - started) * 1000), tool_calls or None,
-                success=False, error_msg=str(e),
-            )
-            yield sse("error", {"message": str(e)})
+            traceback.print_exc()
+            try:
+                await asyncio.to_thread(
+                    db.log_llm, req.user_id, conv_id, current_agent, settings.llm_model,
+                    tokens_in, tokens_out, int((time.time() - started) * 1000), tool_calls or None,
+                    False, str(e),
+                )
+            except Exception:
+                pass
+            yield sse("error", {"message": "AI 服务暂时不稳定，请稍后再试；如果持续失败，请查看服务端日志。"})
 
     return StreamingResponse(
         event_gen(),

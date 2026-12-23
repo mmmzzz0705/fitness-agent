@@ -134,6 +134,20 @@ public class PlanService {
         if (days == null || days.isEmpty()) {
             return;
         }
+        // 校验动作 id 真实存在，避免 Agent 编造 id 写入脏计划
+        List<Long> allIds = days.stream()
+                .filter(d -> d.exercises() != null)
+                .flatMap(d -> d.exercises().stream())
+                .map(PlanExerciseRequest::exerciseId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (!allIds.isEmpty()) {
+            long found = exerciseMapper.selectBatchIds(allIds).size();
+            if (found != allIds.size()) {
+                throw new BusinessException(400, "计划中包含不存在的动作 id，请先通过动作搜索确认");
+            }
+        }
         int idx = 0;
         for (PlanDayRequest d : days) {
             idx++;

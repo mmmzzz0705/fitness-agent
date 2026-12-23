@@ -51,12 +51,32 @@
         <template v-for="(m, i) in messages" :key="i">
           <div v-if="m.role === 'ASSISTANT' && m.tool_calls?.length" class="tool-list">
             <div v-for="(t, ti) in m.tool_calls" :key="ti" class="tool-card done">
-              <i>✓</i>{{ toolLabel(t.name) }} <em>{{ t.name }}</em>
+              <i>✓</i>{{ toolLabel(t.name) }} <em>{{ toolDetail(t) }}</em>
             </div>
           </div>
           <div class="msg" :class="m.role === 'USER' ? 'me' : 'ai'">
             <div v-if="m.role === 'ASSISTANT' && m.agent_name" class="agent-tag">✦ {{ agentLabel(m.agent_name) }}</div>
-            {{ m.content }}
+            <MarkdownBody v-if="m.role === 'ASSISTANT'" :source="m.content" />
+            <template v-else>{{ m.content }}</template>
+          </div>
+          <div v-if="m.role === 'ASSISTANT' && m.artifacts?.length" class="artifact-row">
+            <div v-for="(a, ai) in m.artifacts" :key="ai" class="artifact-card">
+              <template v-if="a.type === 'plan'">
+                <span>📋 {{ a.action === 'updated' ? '计划已更新' : '计划已保存' }}：{{ a.name || '训练计划' }}</span>
+                <router-link to="/plans" class="btn sm">查看 / 激活</router-link>
+              </template>
+              <template v-else-if="a.type === 'diet_logged'">
+                <span>🍽 已记录饮食：{{ a.foodName }}（{{ a.calories }} kcal）</span>
+                <router-link to="/diet" class="btn sm ghost">查看饮食</router-link>
+              </template>
+              <template v-else-if="a.type === 'workout_logged'">
+                <span>💪 已记录训练：{{ a.name }}（容量 {{ a.totalVolume ?? '-' }} kg）</span>
+                <router-link :to="`/workouts/${a.id}`" class="btn sm ghost">查看训练</router-link>
+              </template>
+            </div>
+          </div>
+          <div v-else-if="m.role === 'ASSISTANT' && !m.artifacts?.length && hasPlanTool(m)" class="artifact-row">
+            <router-link to="/plans" class="btn sm ghost">去「计划」页查看</router-link>
           </div>
         </template>
 
@@ -64,12 +84,12 @@
         <template v-if="streaming">
           <div v-if="liveTools.length" class="tool-list">
             <div v-for="(t, ti) in liveTools" :key="ti" class="tool-card" :class="{ done: t.done }">
-              <i>{{ t.done ? '✓' : '…' }}</i>{{ toolLabel(t.name) }} <em>{{ t.name }}</em>
+              <i>{{ t.done ? '✓' : '…' }}</i>{{ toolLabel(t.name) }} <em>{{ toolDetail(t) }}</em>
             </div>
           </div>
           <div v-if="liveText" class="msg ai">
             <div v-if="liveAgent" class="agent-tag">✦ {{ agentLabel(liveAgent) }}</div>
-            {{ liveText }}<span class="caret"></span>
+            <MarkdownBody :source="liveText" /><span class="caret"></span>
           </div>
           <div v-else-if="!liveTools.length" class="msg ai thinking">
             <span v-if="liveAgent" class="agent-tag">✦ {{ agentLabel(liveAgent) }}</span>
@@ -137,6 +157,7 @@ import {
 } from '../api/agent'
 import { getProfile } from '../api/profile'
 import { toast } from '../utils/toast'
+import MarkdownBody from '../components/MarkdownBody.vue'
 
 const QUICK = ['帮我分析一下我最近 30 天的训练情况', '帮我生成一份 4 周增肌训练计划', '今天还能吃多少？', '深蹲膝盖疼有什么替代动作？']
 const AGENT_LABELS = { plan: '计划教练', analyst: '分析教练', nutrition: '营养教练', coach: '训练教练', chat: '助手' }
@@ -148,12 +169,30 @@ const TOOL_LABELS = {
   get_stats_pr: '查询个人最佳',
   get_muscle_distribution: '查询肌群分布',
   search_exercises: '搜索动作库',
+  get_exercises_for_plan: '获取候选动作',
+  list_plans: '查看我的计划',
+  get_plan: '查看计划详情',
+  create_training_plan: '创建训练计划',
+  update_training_plan: '更新训练计划',
+  activate_training_plan: '激活训练计划',
   get_diet_summary: '查询饮食汇总',
   search_knowledge: '检索知识库',
-  create_training_plan: '创建训练计划',
   log_diet: '记录饮食',
+  log_workout: '记录训练',
+  get_body_metrics: '查询体重趋势',
 }
 const toolLabel = (name) => TOOL_LABELS[name] || name
+const toolDetail = (t) => {
+  const a = t?.args || t?.input || {}
+  if (!a || typeof a !== 'object') return t?.name || ''
+  const pick = a.keyword || a.body_part || a.body_parts || a.name || a.food_name || a.query || a.range || a.days
+  if (pick) return String(pick).slice(0, 18)
+  if (a.plan_id) return `#${a.plan_id}`
+  if (a.workout_id) return `#${a.workout_id}`
+  if (a.date_str) return a.date_str
+  return ''
+}
+const hasPlanTool = (m) => (m.tool_calls || []).some((t) => ['create_training_plan', 'update_training_plan', 'activate_training_plan'].includes(t.name))
 
 const conversations = ref([])
 const currentId = ref(null)
@@ -267,11 +306,14 @@ async function send(text) {
         } else if (event === 'reset') {
           liveText.value = ''
           liveTools.value = []
+        } else if (event === 'discard') {
+          // 模型在调用工具前的过渡语被丢弃，清掉当前已展示文本
+          liveText.value = ''
         } else if (event === 'token') {
           liveText.value += data.content || ''
           scrollBottom()
         } else if (event === 'tool_call') {
-          liveTools.value.push({ name: data.name, done: false })
+          liveTools.value.push({ name: data.name, args: data.args || {}, done: false })
           scrollBottom()
         } else if (event === 'tool_result') {
           const t = liveTools.value.find((x) => x.name === data.name && !x.done)
@@ -283,7 +325,8 @@ async function send(text) {
             role: 'ASSISTANT',
             content: liveText.value || '（没有返回内容）',
             agent_name: data.agent || liveAgent.value || '',
-            tool_calls: liveTools.value.map((t) => ({ name: t.name })),
+            tool_calls: liveTools.value.map((t) => ({ name: t.name, input: t.args })),
+            artifacts: data.artifacts || [],
           })
           pushed = true
           liveText.value = ''
@@ -435,11 +478,23 @@ onMounted(loadConversations)
   border-radius: 14px;
   font-size: 14px;
   line-height: 1.7;
-  white-space: pre-wrap;
   word-break: break-word;
 }
-.msg.me { align-self: flex-end; background: var(--primary-soft); color: #7A2E10; border-bottom-right-radius: 4px; }
-.msg.ai { align-self: flex-start; background: var(--surface); box-shadow: var(--shadow-card); border-bottom-left-radius: 4px; }
+.msg.me { align-self: flex-end; background: var(--primary-soft); color: #7A2E10; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.msg.ai { align-self: flex-start; background: var(--surface); box-shadow: var(--shadow-card); border-bottom-left-radius: 4px; max-width: 92%; }
+.artifact-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.artifact-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+  box-shadow: var(--shadow-card);
+}
 .msg.thinking { color: var(--ink-3); }
 .agent-tag {
   display: inline-block;
