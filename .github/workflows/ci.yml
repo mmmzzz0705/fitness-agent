@@ -41,8 +41,14 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend-vue/package-lock.json
+      - name: Install deps
+        working-directory: frontend-vue
+        run: npm ci
+      - name: Lint (ESLint)
+        working-directory: frontend-vue
+        # 先告警后阻断：默认仅告警，仓库变量 LINT_BLOCKING=true 后转为阻断
+        continue-on-error: ${{ vars.LINT_BLOCKING != 'true' }}
+        run: npm run lint
       - name: Build frontend
         working-directory: frontend-vue
-        run: |
-          npm ci
-          npm run build
+        run: npm run build
