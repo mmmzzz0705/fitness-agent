@@ -26,11 +26,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test agent
+      - name: Install deps
         working-directory: agent-python
         run: |
-          pip install -r requirements.txt
-          python -m pytest tests -q
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Lint (ruff)
+        working-directory: agent-python
+        # 先告警后阻断：默认仅告警，仓库变量 LINT_BLOCKING=true 后转为阻断
+        continue-on-error: ${{ vars.LINT_BLOCKING != 'true' }}
+        run: ruff check app tests --output-format=github
+      - name: Test agent
+        working-directory: agent-python
+        run: python -m pytest tests -q
 
   frontend:
     runs-on: ubuntu-latest
