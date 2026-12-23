@@ -1,0 +1,13 @@
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",  # 行宽由格式化工具负责，先不阻断
+    "B008",  # FastAPI Depends 等函数调用默认值属正常用法
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["B011"]  # 测试里 assert True/False 允许
