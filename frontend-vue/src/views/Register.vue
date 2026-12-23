@@ -1,35 +1,87 @@
 <template>
-  <div class="auth-page">
-    <div class="auth-card">
-      <div class="logo">F</div>
-      <h1>创建账号</h1>
-      <h2>开始记录你的每一次训练</h2>
-      <form @submit.prevent="submit">
-        <input class="input" v-model="username" placeholder="用户名（3-50 位）" autocomplete="username" />
-        <input class="input" v-model="nickname" placeholder="昵称（可选）" />
-        <input class="input" v-model="password" type="password" placeholder="密码（至少 6 位）" autocomplete="new-password" />
-        <button class="btn" :disabled="loading">{{ loading ? '注册中...' : '注册' }}</button>
-        <p v-if="error" class="error">{{ error }}</p>
-      </form>
-      <router-link class="link" to="/login">已有账号？去登录</router-link>
-    </div>
-  </div>
+  <AuthLayout title="创建账号" subtitle="开始记录你的每一次训练">
+    <form @submit.prevent="submit" novalidate>
+      <div class="field">
+        <label for="reg-username">用户名</label>
+        <div class="input-wrap">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <circle cx="12" cy="8" r="4" /><path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" />
+          </svg>
+          <input id="reg-username" class="input" v-model.trim="username" placeholder="3-50 位，登录用" autocomplete="username" autofocus />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="reg-nickname">昵称 <span style="color: var(--ink-3); font-weight: 400">（可选）</span></label>
+        <div class="input-wrap">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6" /><circle cx="12" cy="8" r="4" />
+          </svg>
+          <input id="reg-nickname" class="input" v-model.trim="nickname" placeholder="显示名称，不填默认用用户名" autocomplete="nickname" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="reg-password">密码</label>
+        <div class="input-wrap">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          <input id="reg-password" class="input" :type="showPwd ? 'text' : 'password'" v-model="password" placeholder="至少 6 位" autocomplete="new-password" />
+          <button type="button" class="toggle" @click="showPwd = !showPwd">{{ showPwd ? '隐藏' : '显示' }}</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="reg-confirm">确认密码</label>
+        <div class="input-wrap">
+          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /><path d="M9.5 15.5l1.8 1.8 3.2-3.4" />
+          </svg>
+          <input id="reg-confirm" class="input" :type="showPwd ? 'text' : 'password'" v-model="confirm" placeholder="再次输入密码" autocomplete="new-password" />
+        </div>
+      </div>
+
+      <p v-if="error" class="auth-error"><i>!</i>{{ error }}</p>
+
+      <button class="btn auth-submit" :disabled="loading">
+        <span v-if="loading" class="spinner"></span>{{ loading ? '注册中...' : '注 册' }}
+      </button>
+    </form>
+
+    <div class="form-foot">已有账号？<router-link to="/login">去登录</router-link></div>
+  </AuthLayout>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AuthLayout from '../components/AuthLayout.vue'
 import { register } from '../api/auth'
 
 const router = useRouter()
 const username = ref('')
 const nickname = ref('')
 const password = ref('')
+const confirm = ref('')
+const showPwd = ref(false)
 const loading = ref(false)
 const error = ref('')
 
+function validate() {
+  if (username.value.length < 3 || username.value.length > 50) return '用户名长度需为 3-50 位'
+  if (password.value.length < 6) return '密码至少 6 位'
+  if (password.value !== confirm.value) return '两次输入的密码不一致'
+  return ''
+}
+
 async function submit() {
   error.value = ''
+  const msg = validate()
+  if (msg) {
+    error.value = msg
+    return
+  }
   loading.value = true
   try {
     const data = await register({
@@ -41,7 +93,7 @@ async function submit() {
     localStorage.setItem('user', JSON.stringify(data.user))
     router.push('/')
   } catch (e) {
-    error.value = e.message
+    error.value = e.message || '注册失败，请稍后重试'
   } finally {
     loading.value = false
   }
