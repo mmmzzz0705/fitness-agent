@@ -1,0 +1,33 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: fitness-backend
+  datasource:
+    url: jdbc:mysql://localhost:3307/fitness?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: root123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6380
+  jackson:
+    time-zone: Asia/Shanghai
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+fitness:
+  jwt:
+    secret: fitness-agent-jwt-secret-change-me-in-production-0123456789
+    expire-hours: 168
+  internal:
+    token: fitness-internal-token-change-me
+  agent:
+    base-url: http://localhost:8000

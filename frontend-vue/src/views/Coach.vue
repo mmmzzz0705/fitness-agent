@@ -1,0 +1,408 @@
+<template>
+  <div class="coach-layout">
+    <!-- 会话列表（桌面） -->
+    <aside class="conv-panel hide-mobile">
+      <button class="btn block" :disabled="streaming" @click="newConversation">＋ 新会话</button>
+      <div class="conv-list">
+        <div v-if="!conversations.length" class="muted" style="padding: 8px 4px">还没有会话</div>
+        <div
+          v-for="c in conversations"
+          :key="c.id"
+          class="conv-item"
+          :class="{ on: c.id === currentId }"
+          @click="selectConversation(c.id)"
+        >
+          <span class="conv-title">{{ c.title || '新会话' }}</span>
+          <span class="conv-del" @click.stop="removeConversation(c.id)">×</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 对话区 -->
+    <section class="chat-panel">
+      <div class="chat-head">
+        <div class="row" style="gap: 10px">
+          <b style="font-size: 16px">✦ AI 教练</b>
+          <select v-if="conversations.length" class="input sm only-mobile" style="max-width: 150px" :value="currentId" @change="selectConversation(Number($event.target.value))">
+            <option :value="null" disabled>选择会话</option>
+            <option v-for="c in conversations" :key="c.id" :value="c.id">{{ c.title || '新会话' }}</option>
+          </select>
+        </div>
+        <div class="row" style="gap: 8px">
+          <span class="muted hide-mobile">可以查训练记录、生成计划、记饮食</span>
+          <button class="btn sm ghost only-mobile" :disabled="streaming" @click="newConversation">新会话</button>
+        </div>
+      </div>
+
+      <div ref="msgEl" class="msgs">
+        <div v-if="!messages.length && !streaming" class="welcome">
+          <div style="font-size: 30px; margin-bottom: 8px">✦</div>
+          <b style="font-size: 16px">今天想聊点什么？</b>
+          <div class="muted" style="margin: 6px 0 16px">我会读取你的训练和饮食数据再回答，不会瞎编</div>
+          <div class="quick">
+            <button v-for="q in QUICK" :key="q" class="quick-item" @click="send(q)">✦ {{ q }}</button>
+          </div>
+        </div>
+
+        <template v-for="(m, i) in messages" :key="i">
+          <div v-if="m.role === 'ASSISTANT' && m.tool_calls?.length" class="tool-list">
+            <div v-for="(t, ti) in m.tool_calls" :key="ti" class="tool-card done">
+              <i>✓</i>{{ toolLabel(t.name) }} <em>{{ t.name }}</em>
+            </div>
+          </div>
+          <div class="msg" :class="m.role === 'USER' ? 'me' : 'ai'">
+            <div v-if="m.role === 'ASSISTANT' && m.agent_name" class="agent-tag">✦ {{ agentLabel(m.agent_name) }}</div>
+            {{ m.content }}
+          </div>
+        </template>
+
+        <!-- 流式中的助手消息 -->
+        <template v-if="streaming">
+          <div v-if="liveTools.length" class="tool-list">
+            <div v-for="(t, ti) in liveTools" :key="ti" class="tool-card" :class="{ done: t.done }">
+              <i>{{ t.done ? '✓' : '…' }}</i>{{ toolLabel(t.name) }} <em>{{ t.name }}</em>
+            </div>
+          </div>
+          <div v-if="liveText" class="msg ai">
+            <div v-if="liveAgent" class="agent-tag">✦ {{ agentLabel(liveAgent) }}</div>
+            {{ liveText }}<span class="caret"></span>
+          </div>
+          <div v-else-if="!liveTools.length" class="msg ai thinking">
+            <span v-if="liveAgent" class="agent-tag">✦ {{ agentLabel(liveAgent) }}</span>
+            思考中<span class="caret"></span>
+          </div>
+        </template>
+
+        <div v-if="error" class="error-box">⚠ {{ error }}</div>
+      </div>
+
+      <div class="input-bar">
+        <textarea
+          v-model="input"
+          rows="1"
+          placeholder="和教练说点什么…（Enter 发送，Shift+Enter 换行）"
+          @keydown.enter.exact.prevent="onEnter"
+          @input="autoGrow"
+        ></textarea>
+        <button class="btn" style="height: 44px" :disabled="streaming || !input.trim()" @click="onEnter">
+          {{ streaming ? '…' : '发送' }}
+        </button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, nextTick } from 'vue'
+import { listConversations, getMessages, deleteConversation, streamChat } from '../api/agent'
+
+const QUICK = ['帮我分析一下我最近 30 天的训练情况', '帮我生成一份 4 周增肌训练计划', '今天还能吃多少？', '深蹲膝盖疼有什么替代动作？']
+const AGENT_LABELS = { plan: '计划教练', analyst: '分析教练', nutrition: '营养教练', coach: '训练教练', chat: '助手' }
+const agentLabel = (k) => AGENT_LABELS[k] || k
+const TOOL_LABELS = {
+  get_workout_history: '查询训练记录',
+  get_workout_detail: '查看训练详情',
+  get_stats_overview: '查询统计概览',
+  get_stats_pr: '查询个人最佳',
+  get_muscle_distribution: '查询肌群分布',
+  search_exercises: '搜索动作库',
+  get_diet_summary: '查询饮食汇总',
+  search_knowledge: '检索知识库',
+  create_training_plan: '创建训练计划',
+  log_diet: '记录饮食',
+}
+const toolLabel = (name) => TOOL_LABELS[name] || name
+
+const conversations = ref([])
+const currentId = ref(null)
+const messages = ref([])
+const input = ref('')
+const streaming = ref(false)
+const liveText = ref('')
+const liveTools = ref([])
+const liveAgent = ref('')
+const error = ref('')
+const msgEl = ref(null)
+
+async function scrollBottom() {
+  await nextTick()
+  if (msgEl.value) msgEl.value.scrollTop = msgEl.value.scrollHeight
+}
+
+async function loadConversations() {
+  conversations.value = await listConversations()
+}
+
+async function selectConversation(id) {
+  if (streaming.value || !id) return
+  currentId.value = id
+  error.value = ''
+  messages.value = await getMessages(id)
+  await scrollBottom()
+}
+
+function newConversation() {
+  if (streaming.value) return
+  currentId.value = null
+  messages.value = []
+  error.value = ''
+}
+
+async function removeConversation(id) {
+  if (streaming.value) return
+  if (!confirm('删除该会话？')) return
+  await deleteConversation(id)
+  if (currentId.value === id) newConversation()
+  await loadConversations()
+}
+
+function autoGrow(e) {
+  const el = e.target
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px'
+}
+
+async function onEnter() {
+  const text = input.value.trim()
+  if (!text || streaming.value) return
+  input.value = ''
+  await send(text)
+}
+
+async function send(text) {
+  if (streaming.value) return
+  error.value = ''
+  messages.value.push({ role: 'USER', content: text })
+  liveText.value = ''
+  liveTools.value = []
+  liveAgent.value = ''
+  streaming.value = true
+  await scrollBottom()
+
+  try {
+    await streamChat({
+      conversationId: currentId.value,
+      message: text,
+      onEvent: (event, data) => {
+        if (event === 'agent') {
+          liveAgent.value = data.agent || ''
+          scrollBottom()
+        } else if (event === 'reset') {
+          liveText.value = ''
+          liveTools.value = []
+        } else if (event === 'token') {
+          liveText.value += data.content || ''
+          scrollBottom()
+        } else if (event === 'tool_call') {
+          liveTools.value.push({ name: data.name, done: false })
+          scrollBottom()
+        } else if (event === 'tool_result') {
+          const t = liveTools.value.find((x) => x.name === data.name && !x.done)
+          if (t) t.done = true
+          scrollBottom()
+        } else if (event === 'done') {
+          currentId.value = data.conversationId
+          messages.value.push({
+            role: 'ASSISTANT',
+            content: liveText.value || '（没有返回内容）',
+            agent_name: data.agent || liveAgent.value || '',
+            tool_calls: liveTools.value.map((t) => ({ name: t.name })),
+          })
+          liveText.value = ''
+          liveTools.value = []
+          liveAgent.value = ''
+        } else if (event === 'error') {
+          error.value = data.message || '出错了'
+          if (liveText.value) {
+            messages.value.push({ role: 'ASSISTANT', content: liveText.value, agent_name: liveAgent.value })
+            liveText.value = ''
+          }
+        }
+      },
+    })
+  } catch (e) {
+    error.value = e.message || '网络错误'
+  } finally {
+    streaming.value = false
+    if (liveText.value) {
+      messages.value.push({ role: 'ASSISTANT', content: liveText.value, agent_name: liveAgent.value })
+      liveText.value = ''
+    }
+    liveTools.value = []
+    liveAgent.value = ''
+    loadConversations()
+    scrollBottom()
+  }
+}
+
+onMounted(loadConversations)
+</script>
+
+<style scoped>
+.coach-layout {
+  display: flex;
+  gap: 16px;
+  height: calc(100vh - 150px);
+  min-height: 520px;
+}
+.conv-panel {
+  width: 230px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.conv-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.conv-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.conv-item:hover { background: var(--surface-2); }
+.conv-item.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.conv-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-del { color: var(--ink-3); font-size: 15px; padding: 0 2px; }
+.conv-del:hover { color: var(--danger); }
+
+.chat-panel {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.chat-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.msgs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg);
+}
+.welcome { text-align: center; margin: auto 0; padding: 20px; }
+.quick { display: flex; flex-direction: column; gap: 8px; max-width: 380px; margin: 0 auto; }
+.quick-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-align: left;
+}
+.quick-item:hover { border-color: var(--primary); color: var(--primary); }
+.msg {
+  max-width: 84%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msg.me { align-self: flex-end; background: var(--primary-soft); color: #7A2E10; border-bottom-right-radius: 4px; }
+.msg.ai { align-self: flex-start; background: var(--surface); box-shadow: var(--shadow-card); border-bottom-left-radius: 4px; }
+.msg.thinking { color: var(--ink-3); }
+.agent-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-bottom: 6px;
+}
+.tool-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.tool-card i {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--info);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 10px;
+}
+.tool-card.done i { background: var(--success); }
+.tool-card em { color: var(--ink-3); font-style: normal; font-size: 11px; }
+.caret {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  background: var(--primary);
+  border-radius: 1px;
+  vertical-align: -2px;
+  margin-left: 2px;
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+.error-box {
+  align-self: flex-start;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.input-bar {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  background: var(--surface);
+}
+.input-bar textarea {
+  flex: 1;
+  resize: none;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  outline: none;
+  font-family: inherit;
+}
+.input-bar textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(255, 90, 31, .12); }
+@media (max-width: 900px) {
+  .coach-layout { height: calc(100vh - 190px); min-height: 440px; }
+  .chat-panel { border-radius: 14px; }
+  .msgs { padding: 12px; }
+  .msg { max-width: 92%; }
+}
+</style>

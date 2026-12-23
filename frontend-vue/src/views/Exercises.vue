@@ -1,0 +1,153 @@
+<template>
+  <div>
+    <div class="row between" style="margin-bottom: 16px">
+      <div>
+        <h2 style="font-size: 20px; margin: 0">动作库</h2>
+        <div class="muted">共 {{ total }} 个动作</div>
+      </div>
+    </div>
+
+    <div class="panel" style="padding: 14px 16px">
+      <div class="row" style="margin-bottom: 10px">
+        <input class="input grow" v-model="keyword" placeholder="搜索动作名（中文 / 英文，如 卧推）" @keyup.enter="search(1)" />
+        <select class="input" v-model="equipment" @change="search(1)">
+          <option value="">全部器械</option>
+          <option v-for="e in EQUIPMENT_LIST" :key="e" :value="e">{{ e }}</option>
+        </select>
+      </div>
+      <div class="chips" style="margin-bottom: 8px">
+        <span class="chip" :class="{ on: !bodyPart }" @click="selectBody('')">全部部位</span>
+        <span v-for="b in BODY_PART_LIST" :key="b" class="chip" :class="{ on: bodyPart === b }" @click="selectBody(b)">{{ b }}</span>
+      </div>
+      <div v-if="bodyPart" class="chips">
+        <span class="chip" :class="{ on: !subMuscle }" @click="selectSub('')">全部{{ bodyPart }}</span>
+        <span v-for="s in BODY_PARTS[bodyPart]" :key="s" class="chip" :class="{ on: subMuscle === s }" @click="selectSub(s)">{{ s }}</span>
+      </div>
+    </div>
+
+    <div v-if="!list.length" class="panel empty"><span class="ic">⌗</span>没有匹配的动作</div>
+    <div v-else class="grid">
+      <div v-for="e in list" :key="e.id" class="ex-card" @click="openDetail(e)">
+        <div class="thumb">
+          <img v-if="e.imageUrl" :src="e.imageUrl" @error="e.imageUrl = ''" />
+        </div>
+        <div class="info">
+          <div class="name">{{ e.name }}</div>
+          <div class="muted" style="font-size: 12px">{{ e.nameEn }}</div>
+          <div class="tags">
+            <span class="tag">{{ e.bodyPart || e.primaryMuscle }}</span>
+            <span class="tag b">{{ e.subMuscle || '-' }}</span>
+            <span class="tag gray">{{ e.equipment }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="justify-content: center; margin-top: 16px">
+      <button class="btn ghost sm" :disabled="page <= 1" @click="search(page - 1)">上一页</button>
+      <span class="muted">第 {{ page }} / {{ Math.max(1, Math.ceil(total / size)) }} 页</span>
+      <button class="btn ghost sm" :disabled="page * size >= total" @click="search(page + 1)">下一页</button>
+    </div>
+
+    <div v-if="detail" class="modal-mask" @click.self="detail = null">
+      <div class="modal">
+        <div class="row between">
+          <b style="font-size: 16px">{{ detail.name }}</b>
+          <button class="btn sm ghost" @click="detail = null">关闭</button>
+        </div>
+        <div class="muted" style="margin: 8px 0 14px">
+          {{ detail.nameEn }}<br />
+          {{ detail.bodyPart }} · {{ detail.subMuscle }}
+          <span v-if="detail.secondaryMuscles"> · 协同：{{ detail.secondaryMuscles }}</span>
+          · {{ detail.equipment }}
+        </div>
+        <img
+          v-if="detail.videoUrl || detail.imageUrl"
+          :src="detail.videoUrl || detail.imageUrl"
+          style="width: 100%; max-height: 320px; object-fit: contain; border-radius: 12px; background: var(--surface-2)"
+          @error="detail.videoUrl = ''; detail.imageUrl = ''"
+        />
+        <div v-if="detail.instructions" class="instructions">{{ detail.instructions }}</div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { listExercises } from '../api/exercise'
+import { BODY_PARTS, BODY_PART_LIST, EQUIPMENT_LIST } from '../constants'
+
+const list = ref([])
+const total = ref(0)
+const page = ref(1)
+const size = 24
+const keyword = ref('')
+const bodyPart = ref('')
+const subMuscle = ref('')
+const equipment = ref('')
+const detail = ref(null)
+
+function selectBody(b) {
+  bodyPart.value = b
+  subMuscle.value = ''
+  search(1)
+}
+
+function selectSub(s) {
+  subMuscle.value = s
+  search(1)
+}
+
+async function search(p = 1) {
+  page.value = p
+  const data = await listExercises({
+    keyword: keyword.value || undefined,
+    bodyPart: bodyPart.value || undefined,
+    subMuscle: subMuscle.value || undefined,
+    equipment: equipment.value || undefined,
+    page: p,
+    size,
+  })
+  list.value = data.list
+  total.value = data.total
+}
+
+function openDetail(e) {
+  detail.value = { ...e }
+}
+
+onMounted(() => search(1))
+</script>
+
+<style scoped>
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+.ex-card {
+  background: var(--surface);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+.ex-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16, 24, 40, .1); }
+.thumb { height: 130px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.info { padding: 12px; }
+.name { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+.tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.instructions {
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  padding: 14px;
+  border-radius: 12px;
+  margin-top: 14px;
+}
+</style>

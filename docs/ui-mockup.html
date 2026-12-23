@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fitness Agent · UI 高保真稿</title>
+<style>
+  :root{
+    --bg:#F5F6F8; --surface:#fff; --surface-2:#F8FAFC;
+    --ink:#101828; --ink-2:#475467; --ink-3:#98A2B3;
+    --line:#EAECF0;
+    --primary:#FF5A1F; --primary-soft:#FFF1EB;
+    --success:#12B76A; --warn:#F79009; --danger:#F04438; --info:#2E90FA;
+    --radius-s:8px; --radius-m:12px; --radius-l:16px;
+    --shadow-card:0 1px 2px rgba(16,24,40,.04), 0 4px 16px rgba(16,24,40,.06);
+    --shadow-float:0 12px 32px rgba(16,24,40,.16);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+    background:#E9ECF1;color:var(--ink);padding:32px 24px 64px;
+    font-variant-numeric:tabular-nums;
+  }
+  .wrap{max-width:1200px;margin:0 auto}
+  h1{font-size:24px;letter-spacing:-.02em}
+  .sub{color:var(--ink-2);font-size:13px;margin-top:6px}
+  h2{font-size:15px;margin:40px 0 14px;color:var(--ink-2);font-weight:600;letter-spacing:.02em}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ===== 令牌 ===== */
+  .tokens{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .sw{width:118px;border-radius:var(--radius-m);overflow:hidden;background:var(--surface);box-shadow:var(--shadow-card)}
+  .sw .c{height:56px}
+  .sw .t{padding:8px 10px;font-size:11px;color:var(--ink-2);line-height:1.5}
+  .sw .t b{display:block;color:var(--ink);font-size:12px}
+
+  /* ===== 桌面壳 ===== */
+  .desk{display:flex;background:var(--bg);border-radius:20px;overflow:hidden;box-shadow:var(--shadow-float);min-height:640px}
+  .side{width:232px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 22px;font-weight:700;font-size:15px}
+  .brand i{width:26px;height:26px;border-radius:8px;background:var(--primary);display:grid;place-items:center;color:#fff;font-style:normal;font-size:14px;font-weight:800}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:14px;color:var(--ink-2);text-decoration:none;cursor:default}
+  .nav a.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .nav a .ic{width:18px;text-align:center;font-size:15px}
+  .nav .div{height:1px;background:var(--line);margin:12px 6px}
+  .coach-btn{margin-top:auto;background:linear-gradient(135deg,#1D2939,#344054);color:#fff;border-radius:12px;padding:12px 14px;font-size:13px;display:flex;align-items:center;gap:8px}
+  .coach-btn span{margin-left:auto;font-size:11px;color:#98A2B3}
+
+  .main{flex:1;padding:22px 28px;min-width:0}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+  .top h3{font-size:18px}
+  .top h3 small{font-weight:400;color:var(--ink-3);font-size:13px;margin-left:8px}
+  .top .r{display:flex;gap:10px;align-items:center}
+  .search{width:220px;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff;display:flex;align-items:center;padding:0 12px;gap:8px;color:var(--ink-3);font-size:13px}
+  .ava{width:36px;height:36px;border-radius:50%;background:#344054;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600}
+
+  .cards3{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:14px}
+  .card{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-card);padding:18px}
+  .card .k{font-size:12px;color:var(--ink-3)}
+  .card .v{font-size:26px;font-weight:700;margin-top:8px;letter-spacing:-.02em}
+  .card .v small{font-size:13px;font-weight:500;color:var(--ink-3);margin-left:4px}
+  .card .d{font-size:12px;color:var(--ink-3);margin-top:6px}
+  .cta{display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .btn{height:40px;padding:0 18px;border-radius:12px;background:var(--primary);color:#fff;font-size:14px;font-weight:600;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .btn.ghost{background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);font-weight:500}
+
+  .row2{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;margin-top:14px}
+  .bars{display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:16px}
+  .bars .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .bars .b i{width:100%;max-width:30px;border-radius:6px 6px 3px 3px;background:#FFD9C7}
+  .bars .b.on i{background:var(--primary)}
+  .bars .b em{font-size:11px;color:var(--ink-3);font-style:normal}
+  .list{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+  .li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:13px}
+  .li:last-child{border:none}
+  .li .dot{width:34px;height:34px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font-size:15px;flex-shrink:0}
+  .li .m{flex:1;min-width:0}
+  .li .m b{font-weight:600;display:block}
+  .li .m span{color:var(--ink-3);font-size:12px}
+  .li .r{color:var(--ink-2);font-size:12px;white-space:nowrap}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .tag.g{background:#E8F8F0;color:var(--success)}
+  .tag.b{background:#EAF4FF;color:var(--info)}
+
+  /* ===== 手机帧 ===== */
+  .phones{display:flex;gap:26px;flex-wrap:wrap}
+  .phone{width:340px;background:#fff;border-radius:34px;box-shadow:var(--shadow-float);overflow:hidden;display:flex;flex-direction:column;border:6px solid #101828}
+  .p-top{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:12px;color:var(--ink-3);flex-shrink:0}
+  .p-body{flex:1;background:var(--bg);padding:14px;display:flex;flex-direction:column;gap:12px;min-height:520px}
+  .p-head{display:flex;align-items:center;justify-content:space-between}
+  .p-head b{font-size:17px}
+  .timer{font-size:14px;font-weight:700;color:var(--primary)}
+  .sum{display:flex;gap:14px;font-size:12px;color:var(--ink-2);padding:2px 0 4px}
+  .sum b{color:var(--ink)}
+  .set-card{background:#fff;border-radius:var(--radius-l);padding:14px;box-shadow:var(--shadow-card)}
+  .set-card .ex{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .set-card .ex b{font-size:14px}
+  .set-card .ex span{font-size:11px;color:var(--ink-3)}
+  .srow{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+  .srow .idx{width:24px;height:24px;border-radius:8px;background:var(--surface-2);display:grid;place-items:center;font-size:11px;color:var(--ink-2);font-weight:600;flex-shrink:0}
+  .srow .idx.on{background:var(--primary-soft);color:var(--primary)}
+  .srow .w{flex:1;font-weight:600}
+  .srow .rpe{font-size:11px;color:var(--ink-3)}
+  .srow .ok{color:var(--success);font-size:12px;font-weight:600}
+  .srow.edit{background:var(--primary-soft);border-radius:10px;padding:10px;margin-top:4px;border:none}
+  .step{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:4px 6px}
+  .step button{width:24px;height:24px;border:none;background:var(--surface-2);border-radius:7px;font-size:14px;color:var(--ink-2);cursor:pointer}
+  .step b{min-width:34px;text-align:center;font-size:13px}
+  .step em{font-size:10px;color:var(--ink-3);font-style:normal;margin-right:2px}
+  .add-row{height:44px;border-radius:12px;border:1.5px dashed #C6D2E0;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink-2);font-size:13px;font-weight:500}
+  .p-foot{background:#fff;padding:10px 14px 16px;display:flex;gap:10px;flex-shrink:0;border-top:1px solid var(--line)}
+  .p-foot .btn{flex:1;height:44px;justify-content:center;border-radius:12px}
+
+  .chips{display:flex;gap:8px;overflow:hidden;padding-bottom:2px}
+  .chip{padding:7px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12px;color:var(--ink-2);white-space:nowrap}
+  .chip.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+  .grp{font-size:11px;font-weight:700;color:var(--ink-2);letter-spacing:.03em;padding:2px 2px 0}
+  .exrow{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:8px 10px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .exrow .ph{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,#FFE4D6,#FFD0BA);flex-shrink:0;display:grid;place-items:center;font-size:18px}
+  .exrow .ph.b{background:linear-gradient(135deg,#DCEBFF,#C7DDFF)}
+  .exrow .ph.g{background:linear-gradient(135deg,#D8F5E6,#BFEFD4)}
+  .exrow .m b{display:block;font-size:13px}
+  .exrow .m span{font-size:11px;color:var(--ink-3)}
+  .exrow .plus{margin-left:auto;width:28px;height:28px;border-radius:9px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font-size:16px;font-weight:700}
+
+  .chat{display:flex;flex-direction:column;gap:10px;flex:1}
+  .bubble{max-width:86%;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.55}
+  .bubble.me{align-self:flex-end;background:var(--primary-soft);color:#7A2E10;border-bottom-right-radius:4px}
+  .bubble.ai{align-self:flex-start;background:#fff;box-shadow:var(--shadow-card);border-bottom-left-radius:4px}
+  .tool{align-self:flex-start;display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:11px;color:var(--ink-2)}
+  .tool i{width:16px;height:16px;border-radius:5px;background:var(--info);color:#fff;display:grid;place-items:center;font-style:normal;font-size:10px}
+  .tool em{margin-left:4px;color:var(--ink-3);font-style:normal}
+  .typing{display:inline-block;width:7px;height:14px;background:var(--primary);border-radius:1px;vertical-align:-2px;margin-left:2px;animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .quick{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .quick div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:8px}
+  .quick div b{color:var(--primary)}
+  .input-bar{background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px;align-items:center;flex-shrink:0}
+  .input-bar .fake{flex:1;height:40px;border-radius:12px;background:var(--surface-2);display:flex;align-items:center;padding:0 12px;color:var(--ink-3);font-size:13px}
+  .input-bar .send{width:40px;height:40px;border-radius:12px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:15px}
+  .legend{display:flex;gap:12px;font-size:11px;color:var(--ink-3);margin-top:8px}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fitness Agent · UI 高保真稿</h1>
+  <div class="sub">设计方向：Clean Athletic — 白底 + 运动橙强调，训练中单手可操作。令牌与规范见 docs/UI-DESIGN.md</div>
+
+  <!-- 令牌 -->
+  <h2>01 / 设计令牌</h2>
+  <div class="tokens">
+    <div class="sw"><div class="c" style="background:#FF5A1F"></div><div class="t"><b>--primary</b>#FF5A1F 主操作</div></div>
+    <div class="sw"><div class="c" style="background:#FFF1EB"></div><div class="t"><b>--primary-soft</b>#FFF1EB 浅底</div></div>
+    <div class="sw"><div class="c" style="background:#101828"></div><div class="t"><b>--ink</b>#101828 主文字</div></div>
+    <div class="sw"><div class="c" style="background:#475467"></div><div class="t"><b>--ink-2</b>#475467 次级</div></div>
+    <div class="sw"><div class="c" style="background:#F5F6F8;border-bottom:1px solid #EAECF0"></div><div class="t"><b>--bg</b>#F5F6F8 页面底</div></div>
+    <div class="sw"><div class="c" style="background:#12B76A"></div><div class="t"><b>--success</b>#12B76A 完成</div></div>
+    <div class="sw"><div class="c" style="background:#F79009"></div><div class="t"><b>--warn</b>#F79009 提醒</div></div>
+    <div class="sw"><div class="c" style="background:#2E90FA"></div><div class="t"><b>--info</b>#2E90FA 信息</div></div>
+  </div>
+
+  <!-- 桌面端 -->
+  <h2>02 / 桌面端 · 概览（左侧导航 + 今日摘要 + 主 CTA）</h2>
+  <div class="desk">
+    <aside class="side">
+      <div class="brand"><i>F</i>Fitness Agent</div>
+      <nav class="nav">
+        <a class="on"><span class="ic">◎</span>概览</a>
+        <a><span class="ic">▤</span>训练</a>
+        <a><span class="ic">◫</span>计划</a>
+        <a><span class="ic">⌗</span>动作库</a>
+        <a><span class="ic">◐</span>饮食</a>
+        <a><span class="ic">◔</span>指标</a>
+        <a><span class="ic">◫</span>统计</a>
+        <div class="div"></div>
+        <a><span class="ic">⚙</span>设置</a>
+      </nav>
+      <div class="coach-btn">✦ AI 教练 <span>⌘K</span></div>
+    </aside>
+
+    <section class="main">
+      <div class="top">
+        <h3>早上好，demo <small>今天 12 月 23 日 · 周三</small></h3>
+        <div class="r">
+          <div class="search">⌕ 搜索动作、计划…</div>
+          <div class="ava">DE</div>
+        </div>
+      </div>
+
+      <div class="cards3">
+        <div class="card">
+          <div class="k">今日训练</div>
+          <div class="v">胸 + 三头 <small>计划 · 推日</small></div>
+          <div class="cta" style="margin-top:14px">
+            <div class="d" style="margin:0">上次训练 2 天前 · 容量 3,240 kg</div>
+            <button class="btn">▶ 开始训练</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="k">今日热量</div>
+          <div class="v">1,450 <small>/ 2,200 kcal</small></div>
+          <div class="d" style="color:var(--success)">还剩 750 kcal · 蛋白质 62 / 150 g</div>
+        </div>
+        <div class="card">
+          <div class="k">体重</div>
+          <div class="v">72.5 <small>kg</small></div>
+          <div class="d">较上周 −0.6 kg · 体脂 18.2%</div>
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="card">
+          <div class="k">本周训练容量 (kg)</div>
+          <div class="bars">
+            <div class="b"><i style="height:38%"></i><em>一</em></div>
+            <div class="b on"><i style="height:72%"></i><em>二</em></div>
+            <div class="b"><i style="height:20%"></i><em>三</em></div>
+            <div class="b"><i style="height:88%"></i><em>四</em></div>
+            <div class="b"><i style="height:30%"></i><em>五</em></div>
+            <div class="b"><i style="height:12%"></i><em>六</em></div>
+            <div class="b"><i style="height:6%"></i><em>日</em></div>
+          </div>
+          <div class="legend"><span><i style="background:var(--primary)"></i>今日</span><span><i style="background:#FFD9C7"></i>其他</span></div>
+        </div>
+        <div class="card">
+          <div class="k">最近训练</div>
+          <div class="list">
+            <div class="li"><span class="dot">▤</span><div class="m"><b>胸 + 三头</b><span>12-21 · 62 分钟</span></div><div class="r">3,240 kg</div></div>
+            <div class="li"><span class="dot">▤</span><div class="m"><b>背 + 二头</b><span>12-19 · 55 分钟</span></div><div class="r">2,880 kg</div></div>
+            <div class="li"><span class="dot">▤</span><div class="m"><b>腿日</b><span>12-17 · 70 分钟</span></div><div class="r">4,120 kg</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 移动端 -->
+  <h2>03 / 移动端 · 关键流程（训练进行中 / 动作选择 / AI 教练）</h2>
+  <div class="phones">
+    <!-- 训练进行中 -->
+    <div class="phone">
+      <div class="p-top"><span>9:41</span><span>●●●</span></div>
+      <div class="p-body">
+        <div class="p-head">
+          <b>胸 + 三头</b>
+          <span class="timer">00:42:15</span>
+        </div>
+        <div class="sum"><span>容量 <b>1,240 kg</b></span><span>组数 <b>6</b></span><span>动作 <b>3</b></span></div>
+
+        <div class="set-card">
+          <div class="ex"><b>杠铃卧推</b><span>胸大肌 · 杠铃</span></div>
+          <div class="srow"><span class="idx">1</span><span class="w">60 kg × 10</span><span class="rpe">RPE 8</span><span class="ok">✓</span></div>
+          <div class="srow"><span class="idx">2</span><span class="w">60 kg × 9</span><span class="rpe">RPE 8.5</span><span class="ok">✓</span></div>
+          <div class="srow edit">
+            <span class="idx on">3</span>
+            <span class="step"><button>−</button><b><em>kg</em>60</b><button>＋</button></span>
+            <span class="step"><button>−</button><b>9</b><button>＋</button></span>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button class="btn" style="flex:1;height:40px;justify-content:center">＋ 记录第 3 组</button>
+          </div>
+        </div>
+
+        <div class="set-card">
+          <div class="ex"><b>上斜哑铃卧推</b><span>胸大肌 · 哑铃</span></div>
+          <div class="srow"><span class="idx">1</span><span class="w">22.5 kg × 12</span><span class="rpe">RPE 8</span><span class="ok">✓</span></div>
+        </div>
+
+        <div class="add-row">＋ 添加动作</div>
+      </div>
+      <div class="p-foot">
+        <button class="btn ghost" style="flex:0 0 96px;height:44px;justify-content:center">休息 90s</button>
+        <button class="btn">结束训练</button>
+      </div>
+    </div>
+
+    <!-- 动作选择 -->
+    <div class="phone">
+      <div class="p-top"><span>9:41</span><span>●●●</span></div>
+      <div class="p-body">
+        <div class="p-head"><b>添加动作</b><span style="color:var(--ink-3);font-size:13px">取消</span></div>
+        <div class="search" style="width:100%">⌕ 搜索动作（中文 / 英文）</div>
+        <div class="chips">
+          <span class="chip on">全部</span>
+          <span class="chip">最近</span>
+          <span class="chip">胸大肌</span>
+          <span class="chip">背阔肌</span>
+          <span class="chip">股四头肌</span>
+          <span class="chip">三角肌</span>
+        </div>
+
+        <div class="grp">最近使用</div>
+        <div class="exrow"><span class="ph">🏋</span><div class="m"><b>杠铃卧推</b><span>barbell bench press · 杠铃</span></div><span class="plus">＋</span></div>
+        <div class="exrow"><span class="ph b">🏋</span><div class="m"><b>上斜哑铃卧推</b><span>incline dumbbell press · 哑铃</span></div><span class="plus">＋</span></div>
+
+        <div class="grp" style="margin-top:4px">胸大肌 · 85 个</div>
+        <div class="exrow"><span class="ph g">🏋</span><div class="m"><b>绳索夹胸</b><span>cable crossover · 绳索</span></div><span class="plus">＋</span></div>
+        <div class="exrow"><span class="ph">🏋</span><div class="m"><b>双杠臂屈伸</b><span>dips · 徒手</span></div><span class="plus">＋</span></div>
+        <div class="exrow"><span class="ph b">🏋</span><div class="m"><b>哑铃飞鸟</b><span>dumbbell fly · 哑铃</span></div><span class="plus">＋</span></div>
+        <div class="exrow"><span class="ph g">🏋</span><div class="m"><b>俯卧撑</b><span>push-up · 徒手</span></div><span class="plus">＋</span></div>
+      </div>
+    </div>
+
+    <!-- AI 教练 -->
+    <div class="phone">
+      <div class="p-top"><span>9:41</span><span>●●●</span></div>
+      <div class="p-body" style="padding-bottom:0">
+        <div class="p-head"><b>AI 教练</b><span style="color:var(--primary);font-size:13px">＋ 新会话</span></div>
+        <div class="chat">
+          <div class="bubble me">帮我分析下最近 30 天的训练</div>
+          <div class="tool"><i>⚙</i>查询训练记录 · 12 条 <em>320ms</em></div>
+          <div class="tool"><i>⚙</i>计算容量与 PR <em>180ms</em></div>
+          <div class="bubble ai">
+            你近 30 天共训练 12 次，总容量 38,420 kg。卧推从 55kg 涨到 62.5kg，进步明显；但腿日只练了 2 次，股四头肌容量占比偏低（18%）。建议下周增加 1 次腿日。
+            <span class="typing"></span>
+          </div>
+          <div class="quick">
+            <div><b>✦</b> 帮我生成下周训练计划</div>
+            <div><b>✦</b> 今天还能吃多少？</div>
+          </div>
+        </div>
+      </div>
+      <div class="input-bar">
+        <div class="fake">和教练说点什么…</div>
+        <div class="send">↑</div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

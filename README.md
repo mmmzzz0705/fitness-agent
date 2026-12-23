@@ -1,3 +1,187 @@
-# fitness-agent
+# Fitness Agent
 
-Initializing...
+训练记录 + 训练计划 + 饮食记录 + AI 教练（多 Agent）。
+SpringBoot 业务主服务 + Python(LangGraph) Agent 服务 + Vue3 前端。
+
+完整设计见 [docs/DESIGN.md](docs/DESIGN.md)。
+
+## 目录
+
+```
+fitness-agent/
+├── docker-compose.yml     # MySQL 8.4(3307) + Redis 7(6380) + Qdrant(6333)
+├── docs/
+│   ├── DESIGN.md          # 系统设计文档
+│   └── sql/schema.sql     # 全量表结构（首次启动自动导入）
+├── backend-spring/        # SpringBoot 3.3 + JWT + MyBatis-Plus
+├── agent-python/          # FastAPI + LangGraph（M0 为健康检查骨架）
+└── frontend-vue/          # Vue3 + Vite + vue-router + axios
+```
+
+## 环境要求
+
+- JDK 21、Maven 3.8+
+- Node 22+、npm
+- Python 3.11+
+- Docker + Docker Compose
+- 本机 Ollama（embedding 用 `bge-m3`，M3 起才需要）
+
+## 启动
+
+### 1. 中间件
+
+```bash
+docker compose up -d
+```
+
+| 服务 | 端口 | 账号 |
+|---|---|---|
+| MySQL | 3307 | root / root123，库 `fitness` |
+| Redis | 6380 | 无密码 |
+| Qdrant | 6333 | — |
+
+首次启动会自动执行 `docs/sql/schema.sql`。
+
+### 1.5 导入种子数据（首次需执行一次）
+
+```bash
+# 动作库：1324 个中文动作（中文名 + 中文要领）
+python scripts/import_exercises_zh.py
+docker exec -i fitness-mysql mysql -uroot -proot123 --default-character-set=utf8mb4 fitness < docs/sql/data_exercises_zh.sql
+
+# 食物营养库：68 条常见食物（每 100g 热量/宏量）
+docker exec -i fitness-mysql mysql -uroot -proot123 --default-character-set=utf8mb4 fitness < docs/sql/data_foods.sql
+```
+
+数据源：动作来自 GitHub `hasaneyldrm/exercises-dataset`（中文名/说明取自 `Fuyannn/exercises-dataset` 的 `index.json`、`text.zh.json`）。图片/GIF 指向 GitHub raw，若加载不出为网络原因，不影响功能。
+
+动作两级分类（`body_part` 大类 / `sub_muscle` 子类，由脚本按 target + 名称关键词自动归类）：
+
+| 大类 | 子类 |
+|---|---|
+| 胸 | 上胸 / 中胸 / 下胸（按名称 上斜、下斜 判定） |
+| 背 | 背阔肌 / 中背 / 下背 / 斜方肌 |
+| 肩 | 前束 / 中束 / 后束 / 综合 |
+| 手臂 | 二头肌 / 三头肌 / 前臂 |
+| 腿臀 | 股四头肌 / 腘绳肌 / 臀肌 / 小腿 / 内收肌 / 外展肌 |
+| 核心 | 腹肌 / 腹斜肌 |
+| 有氧 | 有氧 |
+
+动作主键固定为数据集原始 id（1–5201），重复导入不会改变已有引用。
+
+### 2. 后端（SpringBoot）
+
+```bash
+cd backend-spring
+mvn spring-boot:run
+```
+
+健康检查：`GET http://localhost:8080/api/v1/health`
+
+### 3. Agent 服务（Python）
+
+```bash
+cd agent-python
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+pip install -r requirements.txt
+uvicorn app.main:app --port 8000 --reload
+```
+
+健康检查：`GET http://localhost:8000/health`
+
+### 4. 前端（Vue3）
+
+```bash
+cd frontend-vue
+npm install
+npm run dev
+```
+
+打开 http://localhost:5173 → 注册/登录 → 进入首页（`/api` 已代理到 8080）。
+
+## 接口（M0）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/health` | 健康检查 |
+| POST | `/api/v1/auth/register` | 注册 `{username, password, nickname}` |
+| POST | `/api/v1/auth/login` | 登录，返回 `{token, user}` |
+| GET | `/api/v1/auth/me` | 当前用户（Bearer token） |
+
+M1 新增（均需 Bearer token）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/exercises?muscle=&equipment=&keyword=&page=&size=` | 动作分页检索 |
+| GET/POST/PUT/DELETE | `/api/v1/exercises/{id}` | 动作详情 / 自定义动作 CRUD |
+| POST | `/api/v1/workouts` | 开始训练 `{name}` |
+| GET | `/api/v1/workouts?from=&to=&page=&size=` | 训练历史 |
+| GET | `/api/v1/workouts/{id}` | 详情（含组） |
+| PUT/DELETE | `/api/v1/workouts/{id}` | 修改 / 删除 |
+| POST | `/api/v1/workouts/{id}/finish` | 结束训练（算时长/容量） |
+| POST/PUT/DELETE | `/api/v1/workouts/{id}/sets[/{setId}]` | 组记录增改删 |
+| GET | `/api/v1/stats/overview?range=30d` | 总览 |
+| GET | `/api/v1/stats/volume?range=30d` | 容量趋势 |
+| GET | `/api/v1/stats/muscle-distribution?range=30d` | 肌群分布 |
+| GET | `/api/v1/stats/pr` | 各动作最佳记录 |
+| GET | `/api/v1/exercises/picker?keyword=` | 按肌群分组的轻量动作列表（添加动作弹窗用） |
+
+M2 新增（均需 Bearer token）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST | `/api/v1/plans` | 计划列表 / 创建（含 days + exercises） |
+| GET/PUT/DELETE | `/api/v1/plans/{id}` | 详情 / 全量更新 / 删除 |
+| POST | `/api/v1/plans/{id}/activate` | 设为当前计划 |
+| GET/POST | `/api/v1/foods` | 食物搜索 / 自定义食物 |
+| GET | `/api/v1/diets/summary?date=` | 某日饮食汇总（按餐次分组） |
+| POST/DELETE | `/api/v1/diets[/{id}]` | 添加 / 删除饮食记录 |
+| GET/POST | `/api/v1/metrics` | 身体指标列表 / 记录体重体脂（同日期 upsert） |
+
+M3 新增（均需 Bearer token）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/agent/chat` | 对话，SSE 流式返回（`{message, conversationId?}`） |
+| GET | `/api/v1/agent/conversations` | 会话列表 |
+| GET | `/api/v1/agent/conversations/{id}/messages` | 会话消息 |
+| DELETE | `/api/v1/agent/conversations/{id}` | 删除会话 |
+
+内部接口（仅 Python Agent 调用，`X-Internal-Token` 校验）：`/internal/users/{userId}/workouts`、`/workouts/{id}`、`/stats/overview`、`/stats/pr`、`/stats/muscle-distribution`、`/diets/summary`、`/plans`、`/diets`、`/profile`（GET/PUT）、`/internal/exercises`。
+
+M4 新增：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/PUT | `/api/v1/profile` | 用户画像（训练目标/水平/频率/器械/伤病/偏好） |
+
+Agent SSE 新增事件：`agent`（路由结果 `{agent, label}`）、`reset`（工具调用异常自动重试时清空已输出内容）；`done` 增加 `agent/label` 字段。
+
+### 3.1 Agent 配置
+
+复制 `agent-python/.env.example` 为 `.env`，填写 `LLM_API_KEY`（OpenAI 兼容接口，默认 DeepSeek `deepseek-flash`）。工具调用通过 `X-Internal-Token` 回调 Spring `/internal/**`。
+
+### 3.2 构建 RAG 向量库（M4，首次执行一次）
+
+依赖本机 Ollama（`ollama serve` + 已拉取 `bge-m3`）与 Qdrant 容器：
+
+```bash
+cd agent-python
+.venv/Scripts/python.exe ../scripts/build_rag.py
+```
+
+会重建 Qdrant 集合：`exercise_kb`（1324 个动作要领）、`nutrition_kb`（29 条营养/训练知识）、`user_memory`（用户语义记忆，运行时写入）。
+
+## 里程碑
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| M0 | 骨架 + docker-compose + JWT 登录 | ✅ |
+| M1 | 动作库导入 + 训练记录 + 统计 + 前端页面 | ✅ |
+| M2 | 训练计划 + 饮食记录 + 身体指标 | ✅ |
+| M3 | Python Agent：工具调用 + SSE 流式 + 教练页 | ✅ |
+| M4 | 多 Agent 编排 + 长期记忆 + RAG | ✅ |
+| M3 | Python Agent：工具调用 + SSE | 待做 |
+| M4 | 多 Agent 编排 + 长期记忆 + RAG | 待做 |
+| M5 | 种子数据 + 部署 + 文档 | 待做 |
