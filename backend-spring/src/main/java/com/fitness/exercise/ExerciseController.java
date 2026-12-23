@@ -29,16 +29,26 @@ public class ExerciseController {
     public Result<PageVO<Exercise>> page(@RequestParam(required = false) String bodyPart,
                                          @RequestParam(required = false) String subMuscle,
                                          @RequestParam(required = false) String equipment,
+                                         @RequestParam(required = false) String equipmentGroup,
                                          @RequestParam(required = false) String keyword,
                                          @RequestParam(defaultValue = "1") long page,
                                          @RequestParam(defaultValue = "20") long size) {
-        return Result.ok(exerciseService.page(UserContext.userId(), bodyPart, subMuscle, equipment, keyword, page, size));
+        return Result.ok(exerciseService.page(UserContext.userId(), bodyPart, subMuscle, equipment,
+                equipmentGroup, keyword, page, size));
     }
 
     @GetMapping("/picker")
     public Result<java.util.List<java.util.Map<String, Object>>> picker(
             @RequestParam(required = false) String keyword) {
         return Result.ok(exerciseService.picker(UserContext.userId(), keyword));
+    }
+
+    /** 训练中「更换动作」推荐：同子肌群/同器械优先 */
+    @GetMapping("/{id}/alternatives")
+    public Result<java.util.List<java.util.Map<String, Object>>> alternatives(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "12") int limit) {
+        return Result.ok(exerciseService.alternatives(UserContext.userId(), id, limit));
     }
 
     @GetMapping("/{id}")

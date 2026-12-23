@@ -20,6 +20,15 @@
         <span class="chip" :class="{ on: !subMuscle }" @click="subMuscle = ''">全部{{ bodyPart }}</span>
         <span v-for="s in BODY_PARTS[bodyPart]" :key="s" class="chip" :class="{ on: subMuscle === s }" @click="subMuscle = s">{{ s }}</span>
       </div>
+      <div class="chips" style="margin-bottom: 10px">
+        <span
+          v-for="g in EQUIPMENT_GROUPS"
+          :key="g.key"
+          class="chip"
+          :class="{ on: equipmentGroup === g.key }"
+          @click="equipmentGroup = g.key"
+        >{{ g.label }}</span>
+      </div>
 
       <div v-for="g in visibleGroups" :key="g.title">
         <div class="group-title">{{ g.title }} · {{ g.list.length }} 个</div>
@@ -41,13 +50,14 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { getPicker } from '../api/exercise'
-import { BODY_PARTS, BODY_PART_LIST } from '../constants'
+import { BODY_PARTS, BODY_PART_LIST, EQUIPMENT_GROUPS, inEquipmentGroup } from '../constants'
 
 defineEmits(['pick', 'close'])
 
 const kw = ref('')
 const bodyPart = ref('')
 const subMuscle = ref('')
+const equipmentGroup = ref('')
 const rawGroups = ref([])
 
 const flat = computed(() => rawGroups.value.flatMap((g) => g.list || []))
@@ -56,7 +66,8 @@ const visibleGroups = computed(() => {
   const filtered = flat.value.filter(
     (e) =>
       (!bodyPart.value || e.bodyPart === bodyPart.value) &&
-      (!subMuscle.value || e.subMuscle === subMuscle.value)
+      (!subMuscle.value || e.subMuscle === subMuscle.value) &&
+      inEquipmentGroup(e.equipment, equipmentGroup.value)
   )
   const map = new Map()
   for (const e of filtered) {

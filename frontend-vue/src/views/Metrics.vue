@@ -1,15 +1,10 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">身体指标</h2>
-        <div class="muted">记录体重与体脂，观察变化趋势</div>
-      </div>
-    </div>
+    <PageHeader title="身体指标" subtitle="记录体重与体脂，观察变化趋势" :icon="Scale" tone="info" />
 
     <div class="panel">
       <div class="row between" style="margin-bottom: 12px">
-        <h3 style="margin: 0">训练画像</h3>
+        <h3><UserRound :size="17" />训练画像</h3>
         <span class="muted">AI 教练会读取这些信息（长期记忆）</span>
       </div>
       <div class="row" style="gap: 10px">
@@ -43,7 +38,7 @@
     </div>
 
     <div class="panel">
-      <h3>记录今日数据</h3>
+      <h3><Activity :size="17" />记录今日数据</h3>
       <div class="row">
         <input class="input" type="date" v-model="form.recordDate" />
         <input class="input" style="width: 120px" type="number" step="0.1" v-model.number="form.weightKg" placeholder="体重 kg" />
@@ -53,14 +48,14 @@
     </div>
 
     <div class="panel">
-      <h3>体重 / 体脂趋势</h3>
+      <h3><TrendingUp :size="17" />体重 / 体脂趋势</h3>
       <div ref="chartEl" style="height: 300px"></div>
-      <div v-if="!list.length" class="empty"><span class="ic">◔</span>还没有数据</div>
+      <div v-if="!list.length" class="empty"><span class="ic"><TrendingUp :size="34" :stroke-width="1.5" /></span>还没有数据</div>
     </div>
 
     <div class="panel">
-      <h3>历史记录</h3>
-      <div v-if="!list.length" class="empty"><span class="ic">◔</span>还没有数据</div>
+      <h3><History :size="17" />历史记录</h3>
+      <div v-if="!list.length" class="empty"><span class="ic"><History :size="34" :stroke-width="1.5" /></span>还没有数据</div>
       <div v-else class="table-wrap">
         <table class="table">
           <thead><tr><th>日期</th><th>体重 (kg)</th><th>体脂率 (%)</th></tr></thead>
@@ -83,6 +78,8 @@ import * as echarts from 'echarts'
 import { listMetrics, saveMetric } from '../api/metric'
 import { getProfile, updateProfile } from '../api/profile'
 import { toast } from '../utils/toast'
+import PageHeader from '../components/PageHeader.vue'
+import { Scale, UserRound, Activity, TrendingUp, History } from 'lucide-vue-next'
 
 const profileForm = reactive({
   goal: '', experienceLevel: '', weeklyFrequency: null, heightCm: null, weightKg: null,

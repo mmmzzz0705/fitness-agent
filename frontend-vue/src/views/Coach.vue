@@ -2,7 +2,7 @@
   <div class="coach-layout">
     <!-- 会话列表（桌面） -->
     <aside class="conv-panel hide-mobile">
-      <button class="btn block" :disabled="streaming" @click="newConversation">＋ 新会话</button>
+      <button class="btn block" :disabled="streaming" @click="newConversation"><Plus :size="15" :stroke-width="2.4" />新会话</button>
       <div class="conv-list">
         <div v-if="!conversations.length" class="muted" style="padding: 8px 4px">还没有会话</div>
         <div
@@ -25,7 +25,9 @@
     <section class="chat-panel">
       <div class="chat-head">
         <div class="row" style="gap: 10px">
-          <b style="font-size: 16px">✦ AI 教练</b>
+          <b style="font-size: 16px; display: inline-flex; align-items: center; gap: 8px">
+            <span class="coach-mark"><Sparkles :size="17" :stroke-width="2.2" /></span> AI 教练
+          </b>
           <select v-if="conversations.length" class="input sm only-mobile" style="max-width: 150px" :value="currentId" @change="selectConversation(Number($event.target.value))">
             <option :value="null" disabled>选择会话</option>
             <option v-for="c in conversations" :key="c.id" :value="c.id">{{ c.title || '新会话' }}</option>
@@ -33,25 +35,29 @@
         </div>
         <div class="row" style="gap: 8px">
           <span class="muted hide-mobile">可以查训练记录、生成计划、记饮食</span>
-          <button class="btn sm ghost" @click="openMemories">记忆</button>
-          <button class="btn sm ghost only-mobile" :disabled="streaming" @click="newConversation">新会话</button>
+          <button class="btn sm ghost" @click="openMemories"><Brain :size="14" />记忆</button>
+          <button class="btn sm ghost only-mobile" :disabled="streaming" @click="newConversation"><Plus :size="14" />新会话</button>
         </div>
       </div>
 
       <div ref="msgEl" class="msgs">
         <div v-if="!messages.length && !streaming" class="welcome">
-          <div style="font-size: 30px; margin-bottom: 8px">✦</div>
-          <b style="font-size: 16px">今天想聊点什么？</b>
-          <div class="muted" style="margin: 6px 0 16px">我会读取你的训练和饮食数据再回答，不会瞎编</div>
+          <div class="welcome-orb"><Sparkles :size="30" :stroke-width="1.9" /></div>
+          <b style="font-size: 18px">今天想聊点什么？</b>
+          <div class="muted" style="margin: 6px 0 18px">我会读取你的训练和饮食数据再回答，不会瞎编</div>
           <div class="quick">
-            <button v-for="q in QUICK" :key="q" class="quick-item" @click="send(q)">✦ {{ q }}</button>
+            <button v-for="q in QUICK" :key="q.text" class="quick-item" @click="send(q.text)">
+              <span class="quick-ic"><component :is="q.icon" :size="16" :stroke-width="2" /></span>
+              <span>{{ q.text }}</span>
+              <ChevronRight :size="15" class="quick-arrow" />
+            </button>
           </div>
         </div>
 
         <template v-for="(m, i) in messages" :key="i">
           <div v-if="m.role === 'ASSISTANT' && m.tool_calls?.length" class="tool-list">
             <div v-for="(t, ti) in m.tool_calls" :key="ti" class="tool-card done">
-              <i>✓</i>{{ toolLabel(t.name) }} <em>{{ toolDetail(t) }}</em>
+              <i><Check :size="11" :stroke-width="3" /></i>{{ toolLabel(t.name) }} <em>{{ toolDetail(t) }}</em>
             </div>
           </div>
           <div class="msg" :class="m.role === 'USER' ? 'me' : 'ai'">
@@ -84,7 +90,7 @@
         <template v-if="streaming">
           <div v-if="liveTools.length" class="tool-list">
             <div v-for="(t, ti) in liveTools" :key="ti" class="tool-card" :class="{ done: t.done }">
-              <i>{{ t.done ? '✓' : '…' }}</i>{{ toolLabel(t.name) }} <em>{{ toolDetail(t) }}</em>
+              <i><Check v-if="t.done" :size="11" :stroke-width="3" /><Loader2 v-else :size="11" class="spin" /></i>{{ toolLabel(t.name) }} <em>{{ toolDetail(t) }}</em>
             </div>
           </div>
           <div v-if="liveText" class="msg ai">
@@ -97,7 +103,7 @@
           </div>
         </template>
 
-        <div v-if="error" class="error-box">⚠ {{ error }}</div>
+        <div v-if="error" class="error-box"><AlertTriangle :size="15" />{{ error }}</div>
       </div>
 
       <div class="input-bar">
@@ -108,8 +114,8 @@
           @keydown.enter.exact.prevent="onEnter"
           @input="autoGrow"
         ></textarea>
-        <button v-if="streaming" class="btn ghost" style="height: 44px" @click="stopStreaming">停止</button>
-        <button v-else class="btn" style="height: 44px" :disabled="!input.trim()" @click="onEnter">发送</button>
+        <button v-if="streaming" class="btn ghost" style="height: 44px" @click="stopStreaming"><Square :size="13" fill="currentColor" />停止</button>
+        <button v-else class="btn" style="height: 44px" :disabled="!input.trim()" @click="onEnter"><Send :size="15" />发送</button>
       </div>
     </section>
 
@@ -158,8 +164,17 @@ import {
 import { getProfile } from '../api/profile'
 import { toast } from '../utils/toast'
 import MarkdownBody from '../components/MarkdownBody.vue'
+import {
+  Sparkles, Plus, Brain, Send, Square, Check, Loader2, AlertTriangle, ChevronRight,
+  BarChart3, ClipboardList, Flame, HeartPulse,
+} from 'lucide-vue-next'
 
-const QUICK = ['帮我分析一下我最近 30 天的训练情况', '帮我生成一份 4 周增肌训练计划', '今天还能吃多少？', '深蹲膝盖疼有什么替代动作？']
+const QUICK = [
+  { text: '帮我分析一下我最近 30 天的训练情况', icon: BarChart3 },
+  { text: '帮我生成一份 4 周增肌训练计划', icon: ClipboardList },
+  { text: '今天还能吃多少？', icon: Flame },
+  { text: '深蹲膝盖疼有什么替代动作？', icon: HeartPulse },
+]
 const AGENT_LABELS = { plan: '计划教练', analyst: '分析教练', nutrition: '营养教练', coach: '训练教练', chat: '助手' }
 const agentLabel = (k) => AGENT_LABELS[k] || k
 const TOOL_LABELS = {
@@ -405,7 +420,7 @@ onMounted(loadConversations)
   min-height: 520px;
 }
 .conv-panel {
-  width: 230px;
+  width: 240px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -435,6 +450,7 @@ onMounted(loadConversations)
   flex: 1;
   min-width: 0;
   background: var(--surface);
+  border: 1px solid rgba(16, 24, 40, .055);
   border-radius: var(--radius-l);
   box-shadow: var(--shadow-card);
   display: flex;
@@ -459,19 +475,61 @@ onMounted(loadConversations)
   gap: 10px;
   background: var(--bg);
 }
+.coach-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(140deg, var(--primary-2), var(--primary) 70%);
+  box-shadow: 0 8px 18px -8px var(--primary-glow);
+}
 .welcome { text-align: center; margin: auto 0; padding: 20px; }
-.quick { display: flex; flex-direction: column; gap: 8px; max-width: 380px; margin: 0 auto; }
+.welcome-orb {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background:
+    radial-gradient(40px 30px at 75% 20%, rgba(255, 255, 255, .35), transparent 70%),
+    linear-gradient(140deg, #FF8A4C, #FF4D1C 72%);
+  box-shadow: 0 18px 34px -12px rgba(255, 90, 31, .65), inset 0 1px 0 rgba(255, 255, 255, .3);
+}
+.quick { display: flex; flex-direction: column; gap: 9px; max-width: 420px; margin: 0 auto; }
 .quick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 11px 14px;
+  border-radius: 14px;
+  padding: 11px 13px;
   font-size: 13px;
   color: var(--ink-2);
   cursor: pointer;
   text-align: left;
+  box-shadow: 0 4px 14px -10px rgba(16, 24, 40, .18);
+  transition: all .16s;
 }
-.quick-item:hover { border-color: var(--primary); color: var(--primary); }
+.quick-item:hover { border-color: #FFB593; color: var(--primary); transform: translateY(-1px); box-shadow: 0 10px 22px -14px rgba(255, 90, 31, .55); }
+.quick-ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.quick-arrow { margin-left: auto; opacity: .45; }
+.quick-item:hover .quick-arrow { opacity: 1; }
+.spin { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .msg {
   max-width: 84%;
   padding: 12px 14px;
@@ -544,10 +602,13 @@ onMounted(loadConversations)
 @keyframes blink { 50% { opacity: 0; } }
 .error-box {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   background: var(--danger-soft);
   color: var(--danger);
-  border-radius: 10px;
-  padding: 8px 12px;
+  border-radius: 12px;
+  padding: 9px 13px;
   font-size: 13px;
 }
 .input-bar {

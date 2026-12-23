@@ -1,18 +1,14 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">训练计划</h2>
-        <div class="muted">安排周期化训练，支持 AI 生成（M3）</div>
-      </div>
-      <button class="btn" @click="openCreate">＋ 新建计划</button>
-    </div>
+    <PageHeader title="训练计划" subtitle="安排周期化训练，支持 AI 生成与手动编排" :icon="ClipboardList" tone="violet">
+      <button class="btn" @click="openCreate"><Plus :size="15" :stroke-width="2.4" />新建计划</button>
+    </PageHeader>
 
     <div class="panel" style="padding: 8px 18px">
-      <div v-if="!plans.length" class="empty"><span class="ic">◫</span>还没有训练计划</div>
+      <div v-if="!plans.length" class="empty"><span class="ic"><ClipboardList :size="34" :stroke-width="1.5" /></span>还没有训练计划，点右上角「新建计划」或让 AI 教练帮你生成</div>
       <div v-else class="list">
         <div v-for="p in plans" :key="p.id" class="li" style="cursor: default">
-          <span class="dot">◫</span>
+          <span class="dot"><ClipboardList :size="17" :stroke-width="2" /></span>
           <div class="m">
             <b>{{ p.name }}</b>
             <span>{{ p.goal || '未设目标' }} · {{ p.weeks ? p.weeks + ' 周' : '不限周期' }}</span>
@@ -42,7 +38,7 @@
         <div v-for="d in detail.days" :key="d.id" style="margin-bottom: 16px">
           <div class="row between" style="margin-bottom: 6px">
             <div class="group-title" style="margin: 0">第 {{ d.dayIndex }} 天 · {{ d.title || '训练' }} <span v-if="d.isRest" class="tag gray">休息日</span></div>
-            <button v-if="!d.isRest && d.exercises.length" class="btn sm" @click="startFromDay(d)">▶ 按这天开练</button>
+            <button v-if="!d.isRest && d.exercises.length" class="btn sm" @click="startFromDay(d)"><Play :size="13" fill="currentColor" :stroke-width="1.5" />按这天开练</button>
           </div>
           <div v-if="d.exercises.length" class="table-wrap">
             <table class="table">
@@ -125,7 +121,9 @@ import { useRouter } from 'vue-router'
 import { listPlans, createPlan, getPlan, updatePlan, activatePlan, deletePlan } from '../api/plan'
 import { createWorkoutFromPlan } from '../api/workout'
 import ExercisePicker from '../components/ExercisePicker.vue'
+import PageHeader from '../components/PageHeader.vue'
 import { toast } from '../utils/toast'
+import { ClipboardList, Plus, Play } from 'lucide-vue-next'
 
 const router = useRouter()
 const GOALS = ['增肌', '减脂', '力量', '耐力', '综合']

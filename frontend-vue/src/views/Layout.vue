@@ -1,26 +1,48 @@
 <template>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><i>F</i>Fitness Agent</div>
+      <div class="brand">
+        <LogoMark :size="38" />
+        <div>
+          Fitness Agent
+          <small>AI Training OS</small>
+        </div>
+      </div>
+      <div class="nav-label">工作台</div>
       <nav class="nav">
-        <router-link to="/dashboard"><span class="ic">◎</span>概览</router-link>
-        <router-link to="/workouts"><span class="ic">▤</span>训练</router-link>
-        <router-link to="/plans"><span class="ic">◫</span>计划</router-link>
-        <router-link to="/exercises"><span class="ic">⌗</span>动作库</router-link>
-        <router-link to="/diet"><span class="ic">◐</span>饮食</router-link>
-        <router-link to="/metrics"><span class="ic">◔</span>指标</router-link>
-        <router-link to="/stats"><span class="ic">◪</span>统计</router-link>
+        <router-link v-for="n in NAV" :key="n.to" :to="n.to">
+          <span class="ic"><component :is="n.icon" :size="18" :stroke-width="2" /></span>{{ n.label }}
+        </router-link>
       </nav>
-      <router-link to="/coach" class="coach-btn">✦ AI 教练 <span>M3</span></router-link>
+      <router-link to="/coach" class="coach-btn">
+        <span class="coach-ic"><Sparkles :size="17" :stroke-width="2.2" /></span>
+        <span class="coach-txt">AI 教练<small>计划 · 分析 · 营养</small></span>
+        <ArrowRight :size="16" />
+      </router-link>
     </aside>
 
     <div class="main-wrap">
       <header class="topbar">
-        <div class="mobile-brand"><i>F</i>Fitness Agent</div>
+        <div class="mobile-brand">
+          <LogoMark :size="30" />Fitness Agent
+        </div>
+        <div class="topbar-left">
+          <span class="topbar-crumb">
+            <component :is="currentIcon" :size="15" :stroke-width="2" />
+            <span>工作台</span>
+            <span style="opacity: .45">/</span>
+            <b>{{ pageLabel }}</b>
+          </span>
+        </div>
         <div class="topbar-right">
-          <router-link to="/coach" class="btn ghost sm coach-top">✦ AI 教练</router-link>
-          <div class="ava">{{ initials }}</div>
-          <button class="btn ghost sm" @click="logout">退出</button>
+          <span class="date-pill"><CalendarDays :size="14" :stroke-width="2" />{{ todayLabel }}</span>
+          <router-link to="/coach" class="btn sm coach-top">
+            <Sparkles :size="15" :stroke-width="2.2" />AI 教练
+          </router-link>
+          <div class="ava" :title="user?.nickname || user?.username">{{ initials }}</div>
+          <button class="btn sm ghost icon-only" title="退出登录" @click="logout">
+            <LogOut :size="15" :stroke-width="2" />
+          </button>
         </div>
       </header>
       <main class="content">
@@ -29,22 +51,66 @@
     </div>
 
     <nav class="bottom-nav">
-      <router-link to="/dashboard"><span class="ic">◎</span>概览</router-link>
-      <router-link to="/workouts"><span class="ic">▤</span>训练</router-link>
-      <router-link to="/plans"><span class="ic">◫</span>计划</router-link>
-      <router-link to="/diet"><span class="ic">◐</span>饮食</router-link>
-      <router-link to="/stats"><span class="ic">◪</span>统计</router-link>
+      <router-link v-for="n in MOBILE_NAV" :key="n.to" :to="n.to">
+        <span class="ic"><component :is="n.icon" :size="19" :stroke-width="2" /></span>{{ n.label }}
+      </router-link>
     </nav>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { me } from '../api/auth'
+import LogoMark from '../components/LogoMark.vue'
+import {
+  LayoutDashboard, Dumbbell, ClipboardList, LibraryBig, Apple, Scale,
+  ChartNoAxesCombined, Sparkles, LogOut, CalendarDays, ArrowRight,
+} from 'lucide-vue-next'
 
+const NAV = [
+  { to: '/dashboard', label: '概览', icon: LayoutDashboard },
+  { to: '/workouts', label: '训练', icon: Dumbbell },
+  { to: '/plans', label: '计划', icon: ClipboardList },
+  { to: '/exercises', label: '动作库', icon: LibraryBig },
+  { to: '/diet', label: '饮食', icon: Apple },
+  { to: '/metrics', label: '指标', icon: Scale },
+  { to: '/stats', label: '统计', icon: ChartNoAxesCombined },
+]
+
+const MOBILE_NAV = [
+  { to: '/dashboard', label: '概览', icon: LayoutDashboard },
+  { to: '/workouts', label: '训练', icon: Dumbbell },
+  { to: '/plans', label: '计划', icon: ClipboardList },
+  { to: '/exercises', label: '动作', icon: LibraryBig },
+  { to: '/diet', label: '饮食', icon: Apple },
+  { to: '/coach', label: '教练', icon: Sparkles },
+]
+
+const PAGE_META = {
+  dashboard: { label: '概览', icon: LayoutDashboard },
+  workouts: { label: '训练', icon: Dumbbell },
+  plans: { label: '计划', icon: ClipboardList },
+  exercises: { label: '动作库', icon: LibraryBig },
+  diet: { label: '饮食', icon: Apple },
+  metrics: { label: '指标', icon: Scale },
+  stats: { label: '统计', icon: ChartNoAxesCombined },
+  coach: { label: 'AI 教练', icon: Sparkles },
+}
+
+const route = useRoute()
 const router = useRouter()
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
+
+const pageMeta = computed(() => PAGE_META[route.path.split('/')[1]] || PAGE_META.dashboard)
+const pageLabel = computed(() => pageMeta.value.label)
+const currentIcon = computed(() => pageMeta.value.icon)
+
+const todayLabel = computed(() => {
+  const d = new Date()
+  const w = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()]
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 周${w}`
+})
 
 const initials = computed(() => {
   const n = user.value?.nickname || user.value?.username || 'U'

@@ -1,20 +1,25 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">动作库</h2>
-        <div class="muted">共 {{ total }} 个动作</div>
-      </div>
-      <button class="btn" @click="openCreate">＋ 新建动作</button>
-    </div>
+    <PageHeader title="动作库" :subtitle="`共 ${total} 个动作 · 按肌群与器械快速找到适合你的动作`" :icon="LibraryBig">
+      <button class="btn" @click="openCreate"><Plus :size="15" :stroke-width="2.4" />新建动作</button>
+    </PageHeader>
 
     <div class="panel" style="padding: 14px 16px">
       <div class="row" style="margin-bottom: 10px">
         <input class="input grow" v-model="keyword" placeholder="搜索动作名（中文 / 英文，如 卧推）" @keyup.enter="search(1)" />
         <select class="input" v-model="equipment" @change="search(1)">
-          <option value="">全部器械</option>
-          <option v-for="e in EQUIPMENT_LIST" :key="e" :value="e">{{ e }}</option>
+          <option value="">全部具体器械</option>
+          <option v-for="e in equipmentOptions" :key="e" :value="e">{{ e }}</option>
         </select>
+      </div>
+      <div class="chips" style="margin-bottom: 8px">
+        <span
+          v-for="g in EQUIPMENT_GROUPS"
+          :key="g.key"
+          class="chip"
+          :class="{ on: equipmentGroup === g.key }"
+          @click="selectEquipmentGroup(g.key)"
+        >{{ g.label }}</span>
       </div>
       <div class="chips" style="margin-bottom: 8px">
         <span class="chip" :class="{ on: !bodyPart }" @click="selectBody('')">全部部位</span>
@@ -29,7 +34,7 @@
     <div v-if="loading" class="grid">
       <div v-for="i in 8" :key="i" class="skeleton" style="height: 220px"></div>
     </div>
-    <div v-else-if="!list.length" class="panel empty"><span class="ic">⌗</span>没有匹配的动作</div>
+    <div v-else-if="!list.length" class="panel empty"><span class="ic"><SearchX :size="34" :stroke-width="1.5" /></span>没有匹配的动作，换个关键词或器械分类试试</div>
     <div v-else class="grid">
       <div v-for="e in list" :key="e.id" class="ex-card" @click="openDetail(e)">
         <div class="thumb">
@@ -111,10 +116,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { listExercises, createExercise } from '../api/exercise'
-import { BODY_PARTS, BODY_PART_LIST, EQUIPMENT_LIST } from '../constants'
+import { BODY_PARTS, BODY_PART_LIST, EQUIPMENT_LIST, EQUIPMENT_GROUPS, equipmentGroupItems } from '../constants'
 import { toast } from '../utils/toast'
+import PageHeader from '../components/PageHeader.vue'
+import { LibraryBig, Plus, SearchX } from 'lucide-vue-next'
 
 const list = ref([])
 const total = ref(0)
@@ -124,6 +131,19 @@ const keyword = ref('')
 const bodyPart = ref('')
 const subMuscle = ref('')
 const equipment = ref('')
+const equipmentGroup = ref('')
+const equipmentOptions = computed(() => {
+  const items = equipmentGroupItems(equipmentGroup.value)
+  return items.length ? items : EQUIPMENT_LIST
+})
+
+function selectEquipmentGroup(key) {
+  equipmentGroup.value = key
+  if (key && equipment.value && !equipmentGroupItems(key).includes(equipment.value)) {
+    equipment.value = ''
+  }
+  search(1)
+}
 const detail = ref(null)
 const loading = ref(true)
 const showCreate = ref(false)
@@ -183,6 +203,7 @@ async function search(p = 1) {
       bodyPart: bodyPart.value || undefined,
       subMuscle: subMuscle.value || undefined,
       equipment: equipment.value || undefined,
+      equipmentGroup: equipmentGroup.value || undefined,
       page: p,
       size,
     })

@@ -1,18 +1,16 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">训练记录</h2>
-        <div class="muted">共 {{ total }} 次训练</div>
-      </div>
+    <PageHeader title="训练记录" :subtitle="`共 ${total} 次训练 · 每一次记录都算数`" :icon="Dumbbell">
       <div class="row" style="gap: 10px">
         <div class="seg">
-          <button :class="{ on: mode === 'list' }" @click="switchMode('list')">列表</button>
-          <button :class="{ on: mode === 'calendar' }" @click="switchMode('calendar')">日历</button>
+          <button :class="{ on: mode === 'list' }" @click="switchMode('list')"><List :size="13" style="vertical-align: -2px; margin-right: 3px" />列表</button>
+          <button :class="{ on: mode === 'calendar' }" @click="switchMode('calendar')"><CalendarDays :size="13" style="vertical-align: -2px; margin-right: 3px" />日历</button>
         </div>
-        <button class="btn" :disabled="starting" @click="startWorkout">{{ starting ? '创建中...' : '▶ 开始训练' }}</button>
+        <button class="btn" :disabled="starting" @click="startWorkout">
+          <Play :size="14" fill="currentColor" :stroke-width="1.5" />{{ starting ? '创建中...' : '开始训练' }}
+        </button>
       </div>
-    </div>
+    </PageHeader>
 
     <!-- 列表模式 -->
     <template v-if="mode === 'list'">
@@ -20,10 +18,10 @@
         <div v-for="i in 4" :key="i" class="skeleton" style="height: 44px; margin-bottom: 10px"></div>
       </div>
       <div v-else class="panel" style="padding: 8px 18px">
-        <div v-if="!list.length" class="empty"><span class="ic">▤</span>还没有训练记录，点右上角「开始训练」</div>
+        <div v-if="!list.length" class="empty"><span class="ic"><Dumbbell :size="34" :stroke-width="1.5" /></span>还没有训练记录，点右上角「开始训练」</div>
         <div v-else class="list">
           <div v-for="w in list" :key="w.id" class="li" @click="$router.push(`/workouts/${w.id}`)">
-            <span class="dot">▤</span>
+            <span class="dot"><Dumbbell :size="17" :stroke-width="2" /></span>
             <div class="m">
               <b>{{ w.name }}</b>
               <span>{{ fmtTime(w.startedAt) }} · {{ w.durationMin ?? '-' }} 分钟</span>
@@ -47,9 +45,9 @@
     <template v-else>
       <div class="panel">
         <div class="row between" style="margin-bottom: 12px">
-          <button class="btn ghost sm" @click="shiftMonth(-1)">‹ 上月</button>
+          <button class="btn ghost sm" @click="shiftMonth(-1)"><ChevronLeft :size="14" />上月</button>
           <b>{{ calYear }} 年 {{ calMonth + 1 }} 月</b>
-          <button class="btn ghost sm" @click="shiftMonth(1)">下月 ›</button>
+          <button class="btn ghost sm" @click="shiftMonth(1)">下月<ChevronRight :size="14" /></button>
         </div>
         <div class="cal-grid">
           <div v-for="d in WEEK_HEAD" :key="d" class="cal-head">{{ d }}</div>
@@ -72,7 +70,7 @@
         <div class="muted" style="padding: 10px 4px 4px">{{ selectedDate || '选择日期查看当天训练' }}</div>
         <div v-if="selectedDate && !(calMap[selectedDate] || []).length" class="empty" style="padding: 16px">这一天没有训练记录</div>
         <div v-for="w in calMap[selectedDate] || []" :key="w.id" class="li" @click="$router.push(`/workouts/${w.id}`)">
-          <span class="dot">▤</span>
+          <span class="dot"><Dumbbell :size="17" :stroke-width="2" /></span>
           <div class="m">
             <b>{{ w.name }}</b>
             <span>{{ fmtTime(w.startedAt) }} · {{ w.durationMin ?? '-' }} 分钟</span>
@@ -88,6 +86,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { listWorkouts, createWorkout, deleteWorkout } from '../api/workout'
+import PageHeader from '../components/PageHeader.vue'
+import { Dumbbell, Play, List, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 
 const router = useRouter()
 const mode = ref('list')

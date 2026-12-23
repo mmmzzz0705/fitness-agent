@@ -1,12 +1,8 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">饮食记录</h2>
-        <div class="muted">记录每一餐，控制热量与宏量营养素</div>
-      </div>
+    <PageHeader title="饮食记录" subtitle="记录每一餐，控制热量与宏量营养素" :icon="UtensilsCrossed" tone="success">
       <input class="input" type="date" v-model="date" @change="load" />
-    </div>
+    </PageHeader>
 
     <div class="panel">
       <div class="ring-wrap">
@@ -44,7 +40,7 @@
           <b style="font-size: 15px">{{ m.label }}</b>
           <span class="muted">{{ fmt(mealKcal(m.key)) }} kcal</span>
         </div>
-        <button class="btn sm ghost" @click="openFoodModal(m.key)">＋ 添加食物</button>
+        <button class="btn sm ghost" @click="openFoodModal(m.key)"><Plus :size="14" />添加食物</button>
       </div>
 
       <div v-if="records(m.key).length">
@@ -111,6 +107,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { listFoods, createFood, getDietSummary, addDiet, deleteDiet } from '../api/diet'
 import { getProfile } from '../api/profile'
 import { toast } from '../utils/toast'
+import PageHeader from '../components/PageHeader.vue'
+import { UtensilsCrossed, Plus } from 'lucide-vue-next'
 
 const MEALS = [
   { key: 'BREAKFAST', label: '早餐' },

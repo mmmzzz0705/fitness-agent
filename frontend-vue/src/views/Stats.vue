@@ -1,60 +1,56 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">统计</h2>
-        <div class="muted">训练量、肌群分布与个人最佳</div>
-      </div>
+    <PageHeader title="统计" subtitle="训练量、肌群分布与个人最佳" :icon="ChartNoAxesCombined" tone="info">
       <div class="seg">
         <button v-for="r in RANGES" :key="r.value" :class="{ on: range === r.value }" @click="changeRange(r.value)">{{ r.label }}</button>
       </div>
-    </div>
+    </PageHeader>
 
     <div class="stat-grid" style="margin-bottom: 16px">
       <div class="hero-card" style="padding: 16px">
-        <div class="k">训练次数</div>
+        <div class="card-top"><span class="k">训练次数</span><span class="card-ic"><Dumbbell :size="17" /></span></div>
         <div class="v" style="font-size: 22px">{{ overview.workoutCount ?? '-' }}</div>
       </div>
       <div class="hero-card" style="padding: 16px">
-        <div class="k">总容量 (kg)</div>
+        <div class="card-top"><span class="k">总容量 (kg)</span><span class="card-ic green"><Weight :size="17" /></span></div>
         <div class="v" style="font-size: 22px">{{ fmtNum(overview.totalVolume) }}</div>
       </div>
       <div class="hero-card" style="padding: 16px">
-        <div class="k">总时长 (分钟)</div>
+        <div class="card-top"><span class="k">总时长 (分钟)</span><span class="card-ic blue"><Clock :size="17" /></span></div>
         <div class="v" style="font-size: 22px">{{ overview.totalDurationMin ?? '-' }}</div>
       </div>
       <div class="hero-card" style="padding: 16px">
-        <div class="k">总组数</div>
+        <div class="card-top"><span class="k">总组数</span><span class="card-ic violet"><Layers :size="17" /></span></div>
         <div class="v" style="font-size: 22px">{{ overview.totalSets ?? '-' }}</div>
       </div>
     </div>
 
     <div class="panel">
-      <h3>训练容量趋势 (kg)</h3>
+      <h3><ChartColumn :size="17" />训练容量趋势 (kg)</h3>
       <div ref="volumeEl" style="height: 300px"></div>
-      <div v-if="!volume.length" class="empty"><span class="ic">◪</span>暂无数据</div>
+      <div v-if="!volume.length" class="empty"><span class="ic"><ChartColumn :size="34" :stroke-width="1.5" /></span>暂无数据</div>
     </div>
 
     <div class="panel">
-      <h3>肌群分布（容量）</h3>
+      <h3><PieChart :size="17" />肌群分布（容量）</h3>
       <div ref="muscleEl" style="height: 300px"></div>
-      <div v-if="!muscles.length" class="empty"><span class="ic">◪</span>暂无数据</div>
+      <div v-if="!muscles.length" class="empty"><span class="ic"><PieChart :size="34" :stroke-width="1.5" /></span>暂无数据</div>
     </div>
 
     <div class="panel">
       <div class="row between" style="margin-bottom: 8px">
-        <h3 style="margin: 0">动作进度（1RM 估算）</h3>
+        <h3 style="margin: 0"><TrendingUp :size="17" />动作进度（1RM 估算）</h3>
         <select v-if="prs.length" class="input" style="width: 240px" v-model="historyExerciseId" @change="loadHistory">
           <option v-for="p in prs" :key="p.exerciseId" :value="p.exerciseId">{{ p.name }}</option>
         </select>
       </div>
       <div ref="historyEl" style="height: 280px"></div>
-      <div v-if="!history.length" class="empty"><span class="ic">◪</span>还没有该动作的历史数据</div>
+      <div v-if="!history.length" class="empty"><span class="ic"><TrendingUp :size="34" :stroke-width="1.5" /></span>还没有该动作的历史数据</div>
     </div>
 
     <div class="panel">
-      <h3>个人最佳 (PR)</h3>
-      <div v-if="!prs.length" class="empty"><span class="ic">★</span>还没有完成过训练</div>
+      <h3><Trophy :size="17" />个人最佳 (PR)</h3>
+      <div v-if="!prs.length" class="empty"><span class="ic"><Trophy :size="34" :stroke-width="1.5" /></span>还没有完成过训练</div>
       <div v-else class="table-wrap">
         <table class="table">
           <thead><tr><th>动作</th><th>最佳重量 (kg)</th><th>次数</th><th>1RM 估算 (kg)</th><th>日期</th></tr></thead>
@@ -77,6 +73,10 @@
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { getOverview, getVolume, getMuscleDistribution, getPr, getExerciseHistory } from '../api/stats'
+import PageHeader from '../components/PageHeader.vue'
+import {
+  ChartNoAxesCombined, Dumbbell, Weight, Clock, Layers, ChartColumn, PieChart, TrendingUp, Trophy,
+} from 'lucide-vue-next'
 
 const RANGES = [
   { value: '7d', label: '近 7 天' },

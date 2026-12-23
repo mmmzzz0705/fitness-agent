@@ -1,9 +1,17 @@
 <template>
   <div>
-    <div class="row between" style="margin-bottom: 16px">
-      <div>
-        <h2 style="font-size: 20px; margin: 0">{{ greeting }}，{{ user?.nickname || user?.username }}</h2>
-        <div class="muted">{{ todayLabel }}</div>
+    <div class="page-head">
+      <div class="page-head-left">
+        <div class="page-icon tone-warn"><Sun :size="21" :stroke-width="2.1" /></div>
+        <div>
+          <h2 class="page-title">{{ greeting }}，{{ user?.nickname || user?.username }}</h2>
+          <div class="page-sub">{{ todayLabel }} · 今天也要认真训练</div>
+        </div>
+      </div>
+      <div class="page-actions">
+        <router-link to="/coach" class="btn ghost sm">
+          <Sparkles :size="15" :stroke-width="2.2" />问问 AI 教练
+        </router-link>
       </div>
     </div>
 
@@ -11,45 +19,56 @@
       <div v-for="i in 3" :key="i" class="skeleton sk-card" style="margin: 0"></div>
     </div>
     <div v-else class="hero-grid">
-      <div class="hero-card">
-        <div class="k">今日训练</div>
+      <div class="hero-card primary-card">
+        <div class="card-top">
+          <span class="k">今日训练</span>
+          <span class="card-ic"><Dumbbell :size="19" :stroke-width="2.2" /></span>
+        </div>
         <div class="v">
           {{ inProgress ? '训练进行中' : (lastWorkout ? lastWorkout.name : '还没有训练') }}
           <small v-if="lastWorkout">上次 {{ relTime(lastWorkout.startedAt) }}</small>
         </div>
+        <div class="d">
+          <template v-if="lastWorkout">容量 {{ fmtNum(lastWorkout.totalVolume) }} kg · {{ lastWorkout.durationMin ?? '-' }} 分钟</template>
+          <template v-else>从一次训练开始，记录每一组</template>
+        </div>
         <div class="cta-row">
-          <div class="d" style="margin: 0">
-            <template v-if="lastWorkout">容量 {{ fmtNum(lastWorkout.totalVolume) }} kg · {{ lastWorkout.durationMin ?? '-' }} 分钟</template>
-            <template v-else>从一次训练开始，记录每一组</template>
-          </div>
+          <span class="d" style="margin: 0">{{ inProgress ? '继续完成今天的训练' : '准备好就开始' }}</span>
           <button class="btn" :disabled="starting" @click="startWorkout">
-            {{ inProgress ? '继续训练' : (starting ? '创建中...' : '▶ 开始训练') }}
+            <Play :size="15" fill="currentColor" :stroke-width="1.5" />
+            {{ inProgress ? '继续训练' : (starting ? '创建中...' : '开始训练') }}
           </button>
         </div>
       </div>
 
       <div class="hero-card">
-        <div class="k">今日热量</div>
+        <div class="card-top">
+          <span class="k">今日热量</span>
+          <span class="card-ic green"><Flame :size="19" :stroke-width="2.2" /></span>
+        </div>
         <div class="v">{{ fmtNum(diet.calories) }} <small>/ {{ targets.calories }} kcal</small></div>
         <div class="d" :style="remaining >= 0 ? 'color:var(--success)' : 'color:var(--danger)'">
           {{ remaining >= 0 ? '还剩 ' + remaining + ' kcal' : '超出 ' + (-remaining) + ' kcal' }}
           · 蛋白质 {{ fmtNum(diet.proteinG) }} / {{ targets.proteinG }} g
         </div>
         <div class="cta-row">
-          <div class="bar" style="flex:1;height:6px;border-radius:3px;background:#F2F4F7;overflow:hidden">
-            <i :style="{ display: 'block', height: '100%', width: Math.min(100, pct) + '%', background: pct >= 100 ? 'var(--danger)' : 'var(--primary)', borderRadius: '3px' }"></i>
+          <div class="bar" style="flex:1;height:7px;border-radius:999px;background:#F1F3F7;overflow:hidden">
+            <i :style="{ display: 'block', height: '100%', width: Math.min(100, pct) + '%', background: pct >= 100 ? 'var(--danger)' : 'linear-gradient(90deg,var(--primary-2),var(--primary))', borderRadius: '999px' }"></i>
           </div>
-          <router-link to="/diet" class="btn ghost sm">记一笔</router-link>
+          <router-link to="/diet" class="btn soft sm"><Plus :size="14" />记一笔</router-link>
         </div>
       </div>
 
       <div class="hero-card">
-        <div class="k">体重</div>
+        <div class="card-top">
+          <span class="k">体重</span>
+          <span class="card-ic blue"><Scale :size="19" :stroke-width="2.2" /></span>
+        </div>
         <div class="v">{{ metric ? metric.weightKg : '-' }} <small>kg</small></div>
         <div class="d">{{ metric ? '记录于 ' + metric.recordDate + (metric.bodyFatPct ? ' · 体脂 ' + metric.bodyFatPct + '%' : '') : '还没有记录' }}</div>
         <div class="cta-row">
-          <div class="d" style="margin: 0">坚持记录，趋势更清晰</div>
-          <router-link to="/metrics" class="btn ghost sm">记录</router-link>
+          <span class="d" style="margin: 0">坚持记录，趋势更清晰</span>
+          <router-link to="/metrics" class="btn ghost sm"><Ruler :size="14" />记录</router-link>
         </div>
       </div>
     </div>
@@ -57,7 +76,7 @@
     <div class="row" style="align-items: stretch; gap: 16px">
       <div class="panel" style="flex: 1.5; min-width: 280px">
         <div class="row between">
-          <h3 style="margin: 0">本周训练容量 (kg)</h3>
+          <h3 style="margin: 0"><ChartColumn :size="17" />本周训练容量 (kg)</h3>
           <span class="muted">共 {{ fmtNum(weekTotal) }} kg</span>
         </div>
         <div class="bars">
@@ -68,12 +87,15 @@
         </div>
       </div>
 
-      <div class="panel" style="flex: 1; min-width: 280px; margin-bottom: 16px">
-        <h3>最近训练</h3>
-        <div v-if="!workouts.length" class="empty"><span class="ic">▤</span>还没有训练记录</div>
+      <div class="panel" style="flex: 1; min-width: 280px">
+        <h3><History :size="17" />最近训练</h3>
+        <div v-if="!workouts.length" class="empty">
+          <span class="ic"><Dumbbell :size="34" :stroke-width="1.5" /></span>
+          <div>还没有训练记录</div>
+        </div>
         <div v-else class="list">
           <div v-for="w in workouts" :key="w.id" class="li" @click="$router.push(`/workouts/${w.id}`)">
-            <span class="dot">▤</span>
+            <span class="dot"><Dumbbell :size="17" :stroke-width="2" /></span>
             <div class="m">
               <b>{{ w.name }}</b>
               <span>{{ fmtTime(w.startedAt) }} · {{ w.durationMin ?? '-' }} 分钟</span>
@@ -88,8 +110,8 @@
     </div>
 
     <div class="only-mobile quick-links">
-      <router-link to="/exercises" class="btn ghost">⌗ 动作库</router-link>
-      <router-link to="/metrics" class="btn ghost">◔ 身体指标</router-link>
+      <router-link to="/exercises" class="btn ghost"><LibraryBig :size="15" />动作库</router-link>
+      <router-link to="/metrics" class="btn ghost"><Scale :size="15" />身体指标</router-link>
     </div>
   </div>
 </template>
@@ -102,6 +124,10 @@ import { listWorkouts, createWorkout } from '../api/workout'
 import { getDietSummary } from '../api/diet'
 import { listMetrics } from '../api/metric'
 import { getProfile } from '../api/profile'
+import {
+  Sun, Sparkles, Dumbbell, Flame, Scale, Play, Plus, Ruler,
+  ChartColumn, History, LibraryBig,
+} from 'lucide-vue-next'
 
 const router = useRouter()
 const user = ref(JSON.parse(localStorage.getItem('user') || 'null'))
