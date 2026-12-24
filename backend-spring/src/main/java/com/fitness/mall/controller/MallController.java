@@ -21,7 +21,12 @@ import com.fitness.mall.entity.MallEntitlement;
 import com.fitness.mall.entity.MallOrder;
 import com.fitness.mall.entity.MallProduct;
 import com.fitness.mall.entity.MallRefund;
+import com.fitness.mall.dto.CaptchaVO;
 import com.fitness.mall.dto.ProductDetailVO;
+import com.fitness.mall.dto.SeckillOrderRequest;
+import com.fitness.mall.dto.SeckillOrderResponse;
+import com.fitness.mall.dto.SeckillResultVO;
+import com.fitness.mall.dto.SeckillSessionVO;
 import com.fitness.mall.service.AddressService;
 import com.fitness.mall.service.CartService;
 import com.fitness.mall.service.CouponService;
@@ -30,7 +35,10 @@ import com.fitness.mall.service.OrderService;
 import com.fitness.mall.service.PaymentService;
 import com.fitness.mall.service.ProductService;
 import com.fitness.mall.service.RefundService;
+import com.fitness.mall.service.SeckillService;
+import com.fitness.mall.support.CaptchaService;
 import com.fitness.security.UserContext;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,6 +52,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/mall")
@@ -57,10 +66,13 @@ public class MallController {
     private final PaymentService paymentService;
     private final RefundService refundService;
     private final EntitlementService entitlementService;
+    private final SeckillService seckillService;
+    private final CaptchaService captchaService;
 
     public MallController(ProductService productService, CartService cartService, AddressService addressService,
                           CouponService couponService, OrderService orderService, PaymentService paymentService,
-                          RefundService refundService, EntitlementService entitlementService) {
+                          RefundService refundService, EntitlementService entitlementService,
+                          SeckillService seckillService, CaptchaService captchaService) {
         this.productService = productService;
         this.cartService = cartService;
         this.addressService = addressService;
@@ -69,6 +81,8 @@ public class MallController {
         this.paymentService = paymentService;
         this.refundService = refundService;
         this.entitlementService = entitlementService;
+        this.seckillService = seckillService;
+        this.captchaService = captchaService;
     }
 
     // ------------------------------------------------------------------ 商品
@@ -228,6 +242,57 @@ public class MallController {
     public Result<MallRefund> applyRefund(@PathVariable String subOrderNo,
                                           @Valid @RequestBody RefundApplyRequest req) {
         return Result.ok(refundService.apply(UserContext.userId(), subOrderNo, req.reason()));
+    }
+
+    // ------------------------------------------------------------------ 秒杀
+
+    @GetMapping("/seckill/sessions")
+    public Result<List<SeckillSessionVO>> seckillSessions() {
+        return Result.ok(seckillService.listUserSessions());
+    }
+
+    @GetMapping("/seckill/sessions/{sessionId}")
+    public Result<SeckillSessionVO> seckillSession(@PathVariable Long sessionId) {
+        return Result.ok(seckillService.getUserSession(sessionId));
+    }
+
+    @GetMapping("/seckill/sessions/{sessionId}/path")
+    public Result<Map<String, String>> seckillPath(@PathVariable Long sessionId) {
+        return Result.ok(Map.of("pathToken", seckillService.path(sessionId)));
+    }
+
+    @GetMapping("/captcha")
+    public Result<CaptchaVO> captcha() {
+        return Result.ok(captchaService.create());
+    }
+
+    @PostMapping("/seckill/{sessionId}/{pathToken}/items/{itemId}/order")
+    public Result<SeckillOrderResponse> seckillOrder(@PathVariable Long sessionId,
+                                                     @PathVariable String pathToken,
+                                                     @PathVariable Long itemId,
+                                                     @Valid @RequestBody SeckillOrderRequest req,
+                                                     HttpServletRequest request) {
+        return Result.ok(seckillService.placeOrder(UserContext.userId(), clientIp(request),
+                sessionId, pathToken, itemId, req));
+    }
+
+    @GetMapping("/seckill/result/{requestId}")
+    public Result<SeckillResultVO> seckillResult(@PathVariable String requestId) {
+        return Result.ok(seckillService.getResult(requestId));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String ip = request.getHeader("X-Real-IP");
+        if (ip == null || ip.isBlank()) {
+            ip = request.getHeader("X-Forwarded-For");
+        }
+        if (ip == null || ip.isBlank()) {
+            ip = request.getRemoteAddr();
+        }
+        if (ip != null && ip.contains(",")) {
+            ip = ip.split(",")[0].trim();
+        }
+        return ip;
     }
 
     @GetMapping("/entitlements/mine")

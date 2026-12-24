@@ -7,9 +7,12 @@ import com.fitness.common.BusinessException;
 import com.fitness.common.PageVO;
 import com.fitness.mall.config.MallRedisKeys;
 import com.fitness.mall.entity.MallEntitlement;
+import com.fitness.mall.entity.MallOrder;
 import com.fitness.mall.entity.MallOrderItem;
 import com.fitness.mall.entity.MallPayment;
 import com.fitness.mall.entity.MallRefund;
+import com.fitness.mall.entity.MallSeckillItem;
+import com.fitness.mall.entity.MallSeckillRecord;
 import com.fitness.mall.entity.MallSku;
 import com.fitness.mall.entity.MallStockFlow;
 import com.fitness.mall.entity.MallSubOrder;
@@ -18,8 +21,11 @@ import com.fitness.mall.enums.RefundStatus;
 import com.fitness.mall.enums.StockBizType;
 import com.fitness.mall.mapper.MallEntitlementMapper;
 import com.fitness.mall.mapper.MallOrderItemMapper;
+import com.fitness.mall.mapper.MallOrderMapper;
 import com.fitness.mall.mapper.MallPaymentMapper;
 import com.fitness.mall.mapper.MallRefundMapper;
+import com.fitness.mall.mapper.MallSeckillItemMapper;
+import com.fitness.mall.mapper.MallSeckillRecordMapper;
 import com.fitness.mall.mapper.MallSkuMapper;
 import com.fitness.mall.mapper.MallStockFlowMapper;
 import com.fitness.mall.mapper.MallSubOrderMapper;
@@ -27,6 +33,9 @@ import com.fitness.mall.pay.PaymentProvider;
 import com.fitness.mall.pay.PaymentProviderRegistry;
 import com.fitness.mall.support.MallCache;
 import com.fitness.mall.support.MallNoGenerator;
+import com.fitness.mall.support.SeckillStockSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,7 +48,12 @@ import java.util.List;
 @Service
 public class RefundService {
 
+    private static final Logger log = LoggerFactory.getLogger(RefundService.class);
+
     private final MallRefundMapper refundMapper;
+    private final MallOrderMapper orderMapper;
+    private final MallSeckillRecordMapper seckillRecordMapper;
+    private final MallSeckillItemMapper seckillItemMapper;
     private final MallSubOrderMapper subOrderMapper;
     private final MallOrderItemMapper orderItemMapper;
     private final MallPaymentMapper paymentMapper;
@@ -49,13 +63,20 @@ public class RefundService {
     private final OrderService orderService;
     private final PaymentProviderRegistry providerRegistry;
     private final MallCache cache;
+    private final SeckillStockSupport stockSupport;
 
-    public RefundService(MallRefundMapper refundMapper, MallSubOrderMapper subOrderMapper,
+    public RefundService(MallRefundMapper refundMapper, MallOrderMapper orderMapper,
+                         MallSeckillRecordMapper seckillRecordMapper, MallSeckillItemMapper seckillItemMapper,
+                         MallSubOrderMapper subOrderMapper,
                          MallOrderItemMapper orderItemMapper, MallPaymentMapper paymentMapper,
                          MallSkuMapper skuMapper, MallStockFlowMapper stockFlowMapper,
                          MallEntitlementMapper entitlementMapper, OrderService orderService,
-                         PaymentProviderRegistry providerRegistry, MallCache cache) {
+                         PaymentProviderRegistry providerRegistry, MallCache cache,
+                         SeckillStockSupport stockSupport) {
         this.refundMapper = refundMapper;
+        this.orderMapper = orderMapper;
+        this.seckillRecordMapper = seckillRecordMapper;
+        this.seckillItemMapper = seckillItemMapper;
         this.subOrderMapper = subOrderMapper;
         this.orderItemMapper = orderItemMapper;
         this.paymentMapper = paymentMapper;
@@ -65,6 +86,7 @@ public class RefundService {
         this.orderService = orderService;
         this.providerRegistry = providerRegistry;
         this.cache = cache;
+        this.stockSupport = stockSupport;
     }
 
     @Transactional
@@ -144,9 +166,13 @@ public class RefundService {
                 .eq(MallSubOrder::getStatus, RefundStatus.REFUNDING.name())
                 .set(MallSubOrder::getStatus, "REFUNDED"));
 
-        if ("PHYSICAL".equals(sub.getSubType())) {
-            List<MallOrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<MallOrderItem>()
-                    .eq(MallOrderItem::getSubOrderId, sub.getId()));
+        MallOrder order = orderMapper.selectById(refund.getOrderId());
+        boolean seckill = order != null && "SECKILL".equals(order.getOrderType());
+        List<MallOrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<MallOrderItem>()
+                .eq(MallOrderItem::getSubOrderId, sub.getId()));
+        if (seckill) {
+            restoreSeckillStock(refund, items);
+        } else if ("PHYSICAL".equals(sub.getSubType())) {
             for (MallOrderItem item : items) {
                 skuMapper.update(null, new LambdaUpdateWrapper<MallSku>()
                         .eq(MallSku::getId, item.getSkuId()).setSql("stock = stock + " + item.getQuantity()));
@@ -158,13 +184,42 @@ public class RefundService {
                 stockFlowMapper.insert(flow);
                 cache.evict(MallRedisKeys.product(item.getProductId()));
             }
-        } else {
+        }
+        if (!"PHYSICAL".equals(sub.getSubType())) {
             entitlementMapper.update(null, new LambdaUpdateWrapper<MallEntitlement>()
                     .eq(MallEntitlement::getSubOrderNo, sub.getSubOrderNo())
                     .eq(MallEntitlement::getStatus, "ACTIVE")
                     .set(MallEntitlement::getStatus, "REVOKED"));
         }
         orderService.tryCompleteOrder(refund.getOrderNo());
+    }
+
+    /** 秒杀订单退款：Lua 回补活动库存 + 回退已售 + 流水 */
+    private void restoreSeckillStock(MallRefund refund, List<MallOrderItem> items) {
+        MallSeckillRecord rec = seckillRecordMapper.selectOne(new LambdaQueryWrapper<MallSeckillRecord>()
+                .eq(MallSeckillRecord::getOrderNo, refund.getOrderNo()));
+        if (rec == null) {
+            log.warn("seckill record not found for refund {}, skip stock restore", refund.getRefundNo());
+            return;
+        }
+        int qty = items.stream().mapToInt(MallOrderItem::getQuantity).sum();
+        if (qty <= 0) {
+            qty = rec.getQuantity() == null ? 1 : rec.getQuantity();
+        }
+        stockSupport.restore(rec.getItemId(), rec.getUserId(), qty);
+        seckillItemMapper.update(null, new LambdaUpdateWrapper<MallSeckillItem>()
+                .eq(MallSeckillItem::getId, rec.getItemId())
+                .setSql("sold = GREATEST(sold - " + qty + ", 0)"));
+        for (MallOrderItem item : items) {
+            MallStockFlow flow = new MallStockFlow();
+            flow.setSkuId(item.getSkuId());
+            flow.setItemId(rec.getItemId());
+            flow.setBizType(StockBizType.REFUND_RESTORE.name());
+            flow.setBizNo(refund.getRefundNo());
+            flow.setChangeQty(item.getQuantity());
+            stockFlowMapper.insert(flow);
+            cache.evict(MallRedisKeys.product(item.getProductId()));
+        }
     }
 
     public void reject(String refundNo, String reason) {

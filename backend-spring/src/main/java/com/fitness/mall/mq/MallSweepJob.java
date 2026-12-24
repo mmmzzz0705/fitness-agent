@@ -5,6 +5,7 @@ import com.fitness.mall.entity.MallOrder;
 import com.fitness.mall.enums.OrderStatus;
 import com.fitness.mall.mapper.MallOrderMapper;
 import com.fitness.mall.service.OrderService;
+import com.fitness.mall.service.SeckillService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,10 +24,12 @@ public class MallSweepJob {
 
     private final MallOrderMapper orderMapper;
     private final OrderService orderService;
+    private final SeckillService seckillService;
 
-    public MallSweepJob(MallOrderMapper orderMapper, OrderService orderService) {
+    public MallSweepJob(MallOrderMapper orderMapper, OrderService orderService, SeckillService seckillService) {
         this.orderMapper = orderMapper;
         this.orderService = orderService;
+        this.seckillService = seckillService;
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
@@ -42,6 +45,16 @@ public class MallSweepJob {
             } catch (Exception e) {
                 log.error("sweep close order failed: orderNo={}", order.getOrderNo(), e);
             }
+        }
+    }
+
+    /** 秒杀对账：补偿残留 RESERVED 预扣记录 + 校验 Redis 库存不变量 */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 45_000)
+    public void reconcileSeckill() {
+        try {
+            seckillService.reconcile();
+        } catch (Exception e) {
+            log.error("seckill reconcile failed", e);
         }
     }
 }

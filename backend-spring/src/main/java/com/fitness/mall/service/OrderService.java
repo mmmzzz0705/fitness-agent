@@ -24,6 +24,8 @@ import com.fitness.mall.entity.MallOrderStatusLog;
 import com.fitness.mall.entity.MallPayment;
 import com.fitness.mall.entity.MallProduct;
 import com.fitness.mall.entity.MallRefund;
+import com.fitness.mall.entity.MallSeckillItem;
+import com.fitness.mall.entity.MallSeckillRecord;
 import com.fitness.mall.entity.MallSku;
 import com.fitness.mall.entity.MallStockFlow;
 import com.fitness.mall.entity.MallSubOrder;
@@ -36,6 +38,8 @@ import com.fitness.mall.mapper.MallOrderStatusLogMapper;
 import com.fitness.mall.mapper.MallPaymentMapper;
 import com.fitness.mall.mapper.MallProductMapper;
 import com.fitness.mall.mapper.MallRefundMapper;
+import com.fitness.mall.mapper.MallSeckillItemMapper;
+import com.fitness.mall.mapper.MallSeckillRecordMapper;
 import com.fitness.mall.mapper.MallSkuMapper;
 import com.fitness.mall.mapper.MallStockFlowMapper;
 import com.fitness.mall.mapper.MallSubOrderMapper;
@@ -44,6 +48,7 @@ import com.fitness.mall.mq.MallMqConstants;
 import com.fitness.mall.support.MallAmountCalculator;
 import com.fitness.mall.support.MallCache;
 import com.fitness.mall.support.MallNoGenerator;
+import com.fitness.mall.support.SeckillStockSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -78,6 +83,8 @@ public class OrderService {
     private final MallStockFlowMapper stockFlowMapper;
     private final MallPaymentMapper paymentMapper;
     private final MallRefundMapper refundMapper;
+    private final MallSeckillRecordMapper seckillRecordMapper;
+    private final MallSeckillItemMapper seckillItemMapper;
     private final AddressService addressService;
     private final CouponService couponService;
     private final OutboxService outboxService;
@@ -85,15 +92,17 @@ public class OrderService {
     private final MallCache cache;
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redis;
+    private final SeckillStockSupport stockSupport;
 
     public OrderService(MallOrderMapper orderMapper, MallSubOrderMapper subOrderMapper,
                         MallOrderItemMapper orderItemMapper, MallOrderStatusLogMapper statusLogMapper,
                         MallSkuMapper skuMapper, MallProductMapper productMapper,
                         MallStockFlowMapper stockFlowMapper, MallPaymentMapper paymentMapper,
-                        MallRefundMapper refundMapper, AddressService addressService,
+                        MallRefundMapper refundMapper, MallSeckillRecordMapper seckillRecordMapper,
+                        MallSeckillItemMapper seckillItemMapper, AddressService addressService,
                         CouponService couponService, OutboxService outboxService,
                         MallProperties properties, MallCache cache, ObjectMapper objectMapper,
-                        StringRedisTemplate redis) {
+                        StringRedisTemplate redis, SeckillStockSupport stockSupport) {
         this.orderMapper = orderMapper;
         this.subOrderMapper = subOrderMapper;
         this.orderItemMapper = orderItemMapper;
@@ -103,6 +112,8 @@ public class OrderService {
         this.stockFlowMapper = stockFlowMapper;
         this.paymentMapper = paymentMapper;
         this.refundMapper = refundMapper;
+        this.seckillRecordMapper = seckillRecordMapper;
+        this.seckillItemMapper = seckillItemMapper;
         this.addressService = addressService;
         this.couponService = couponService;
         this.outboxService = outboxService;
@@ -110,6 +121,7 @@ public class OrderService {
         this.cache = cache;
         this.objectMapper = objectMapper;
         this.redis = redis;
+        this.stockSupport = stockSupport;
     }
 
     // ------------------------------------------------------------------ 试算
@@ -276,6 +288,8 @@ public class OrderService {
                 restoreSkuStock(item.getSkuId(), item.getProductId(), item.getQuantity(),
                         StockBizType.NORMAL_RESTORE, order.getOrderNo());
             }
+        } else if (OrderType.SECKILL.name().equals(order.getOrderType())) {
+            restoreSeckillOrder(order);
         }
         paymentMapper.update(null, new LambdaUpdateWrapper<MallPayment>()
                 .eq(MallPayment::getOrderNo, order.getOrderNo())
@@ -284,6 +298,34 @@ public class OrderService {
         couponService.releaseCoupon(order.getCouponId(), order.getOrderNo());
         addStatusLog(order.getOrderNo(), null, OrderStatus.WAIT_PAY.name(), OrderStatus.CANCELLED.name(),
                 "SYSTEM", reason);
+    }
+
+    /** 秒杀订单关闭：Lua 回补活动库存 + 回退已售 + 记录置 CANCELLED（幂等） */
+    private void restoreSeckillOrder(MallOrder order) {
+        MallSeckillRecord rec = seckillRecordMapper.selectOne(new LambdaQueryWrapper<MallSeckillRecord>()
+                .eq(MallSeckillRecord::getOrderNo, order.getOrderNo()));
+        if (rec == null) {
+            log.warn("seckill record not found for order {}, skip stock restore", order.getOrderNo());
+            return;
+        }
+        int qty = rec.getQuantity() == null ? 1 : rec.getQuantity();
+        int updated = seckillRecordMapper.update(null, new LambdaUpdateWrapper<MallSeckillRecord>()
+                .eq(MallSeckillRecord::getId, rec.getId())
+                .eq(MallSeckillRecord::getStatus, "CREATED")
+                .set(MallSeckillRecord::getStatus, "CANCELLED"));
+        if (updated == 0) {
+            return;
+        }
+        stockSupport.restore(rec.getItemId(), rec.getUserId(), qty);
+        seckillItemMapper.update(null, new LambdaUpdateWrapper<MallSeckillItem>()
+                .eq(MallSeckillItem::getId, rec.getItemId())
+                .setSql("sold = GREATEST(sold - " + qty + ", 0)"));
+        List<MallOrderItem> items = listItemsByOrder(order.getId());
+        for (MallOrderItem item : items) {
+            addStockFlow(item.getSkuId(), rec.getItemId(), StockBizType.SECKILL_RESTORE, order.getOrderNo(),
+                    item.getQuantity());
+            cache.evict(MallRedisKeys.product(item.getProductId()));
+        }
     }
 
     // ------------------------------------------------------------------ 发货 / 收货 / 完成

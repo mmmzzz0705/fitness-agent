@@ -8,6 +8,7 @@
 
 可选环境变量：BASE_URL(默认 http://localhost:8080)、MYSQL_*（用于把测试账号提升为管理员）
 """
+import datetime
 import os
 import sys
 import time
@@ -234,6 +235,51 @@ def main():
         check("管理端可按订单号查询", admin_orders["total"] >= 1 and admin_orders["list"][0]["orderNo"] == order_no)
         admin_refunds = ok(c, "GET", "/admin/mall/refunds?status=SUCCESS", admin_token)
         check("管理端退款列表包含已退单", any(x["refundNo"] == refund["refundNo"] for x in admin_refunds["list"]))
+
+        print("== 13. 秒杀全链路（P3）==")
+        now = datetime.datetime.now()
+        start = (now - datetime.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S")
+        end = (now + datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S")
+        sess = ok(c, "POST", "/admin/mall/seckill/sessions", admin_token, json={
+            "name": "smoke-seckill", "startTime": start, "endTime": end, "status": 1,
+            "items": [{"skuId": 1004, "seckillPrice": 39.90, "stock": 5, "limitPerUser": 1,
+                       "sortOrder": 1, "status": 1}]})
+        sid = sess["session"]["id"]
+        item_id = sess["items"][0]["id"]
+        pre = ok(c, "POST", f"/admin/mall/seckill/items/{item_id}/preheat", admin_token)
+        check("预热返回剩余库存 5 与动态路径", pre["remaining"] == 5 and bool(pre.get("pathToken")), pre)
+        sessions = ok(c, "GET", "/mall/seckill/sessions", user_token)
+        check("用户端秒杀列表包含新场次", any(x["session"]["id"] == sid for x in sessions))
+        path = ok(c, "GET", f"/mall/seckill/sessions/{sid}/path", user_token)["pathToken"]
+        cap = ok(c, "GET", "/mall/captcha", user_token)
+        a, b = [int(x) for x in cap["question"].replace("= ?", "").split("+")]
+        req_id = "sk-" + uuid.uuid4().hex[:16]
+        r = ok(c, "POST", f"/mall/seckill/{sid}/{path}/items/{item_id}/order", user_token, json={
+            "quantity": 1, "requestId": req_id, "addressId": addr["id"],
+            "captchaId": cap["captchaId"], "captchaAnswer": str(a + b)})
+        check("秒杀下单返回 QUEUED", r["status"] == "QUEUED", r)
+
+        def seckill_created():
+            res = ok(c, "GET", f"/mall/seckill/result/{req_id}", user_token)
+            return res if res["status"] == "CREATED" else None
+
+        created = wait_until(seckill_created, timeout=15)
+        check("异步建单成功（消费者已处理）", created is not None and bool(created.get("orderNo")), created)
+        sk_no = created["orderNo"] if created else ""
+        if sk_no:
+            sk_order = ok(c, "GET", f"/mall/orders/{sk_no}", user_token)
+            check("秒杀订单类型 SECKILL、实付 39.90+8=47.90",
+                  sk_order["order"]["orderType"] == "SECKILL" and d(sk_order["order"]["payAmount"]) == d("47.90"),
+                  (sk_order["order"]["orderType"], sk_order["order"]["payAmount"]))
+            cap2 = ok(c, "GET", "/mall/captcha", user_token)
+            a2, b2 = [int(x) for x in cap2["question"].replace("= ?", "").split("+")]
+            status, body = raw(c, "POST", f"/mall/seckill/{sid}/{path}/items/{item_id}/order", user_token, json={
+                "quantity": 1, "requestId": "sk-" + uuid.uuid4().hex[:16],
+                "captchaId": cap2["captchaId"], "captchaAnswer": str(a2 + b2)})
+            check("同用户重复抢购被限购拦截（409）", status == 409, (status, body))
+            pay3 = ok(c, "POST", f"/mall/orders/{sk_no}/pay", user_token, json={"channel": "MOCK"})
+            ok(c, "POST", f"/mall/payments/{pay3['payNo']}/mock-pay", user_token)
+            check("秒杀订单支付成功", ok(c, "GET", f"/mall/orders/{sk_no}", user_token)["order"]["status"] == "PAID")
 
     print(f"\n结果：{passed} passed, {failed} failed")
     sys.exit(1 if failed else 0)

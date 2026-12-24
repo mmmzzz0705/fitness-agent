@@ -2,12 +2,15 @@ package com.fitness.mall.controller;
 
 import com.fitness.common.PageVO;
 import com.fitness.common.Result;
+import com.fitness.mall.dto.BlacklistRequest;
 import com.fitness.mall.dto.CategoryRequest;
 import com.fitness.mall.dto.CouponTemplateRequest;
 import com.fitness.mall.dto.OrderDetailVO;
 import com.fitness.mall.dto.ProductDetailVO;
 import com.fitness.mall.dto.ProductRequest;
 import com.fitness.mall.dto.RefundRejectRequest;
+import com.fitness.mall.dto.SeckillAdminSessionVO;
+import com.fitness.mall.dto.SeckillSessionRequest;
 import com.fitness.mall.dto.ShipRequest;
 import com.fitness.mall.entity.MallCategory;
 import com.fitness.mall.entity.MallCouponTemplate;
@@ -18,6 +21,8 @@ import com.fitness.mall.service.CouponService;
 import com.fitness.mall.service.OrderService;
 import com.fitness.mall.service.ProductService;
 import com.fitness.mall.service.RefundService;
+import com.fitness.mall.service.SeckillService;
+import com.fitness.mall.support.RiskService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 管理端接口：/api/v1/admin/** 由 AdminRoleInterceptor 校验 user.role=ADMIN。
@@ -42,13 +48,18 @@ public class MallAdminController {
     private final CouponService couponService;
     private final OrderService orderService;
     private final RefundService refundService;
+    private final SeckillService seckillService;
+    private final RiskService riskService;
 
     public MallAdminController(ProductService productService, CouponService couponService,
-                               OrderService orderService, RefundService refundService) {
+                               OrderService orderService, RefundService refundService,
+                               SeckillService seckillService, RiskService riskService) {
         this.productService = productService;
         this.couponService = couponService;
         this.orderService = orderService;
         this.refundService = refundService;
+        this.seckillService = seckillService;
+        this.riskService = riskService;
     }
 
     // ------------------------------------------------------------------ 分类
@@ -141,6 +152,53 @@ public class MallAdminController {
     @PostMapping("/sub-orders/{subOrderNo}/ship")
     public Result<Void> ship(@PathVariable String subOrderNo, @Valid @RequestBody ShipRequest req) {
         orderService.ship(subOrderNo, req.trackingNo());
+        return Result.ok();
+    }
+
+    // ------------------------------------------------------------------ 秒杀管理
+
+    @GetMapping("/seckill/sessions")
+    public Result<List<SeckillAdminSessionVO>> seckillSessions() {
+        return Result.ok(seckillService.adminListSessions());
+    }
+
+    @GetMapping("/seckill/sessions/{id}")
+    public Result<SeckillAdminSessionVO> seckillSession(@PathVariable Long id) {
+        return Result.ok(seckillService.adminSessionDetail(id));
+    }
+
+    @PostMapping("/seckill/sessions")
+    public Result<SeckillAdminSessionVO> createSeckillSession(@Valid @RequestBody SeckillSessionRequest req) {
+        return Result.ok(seckillService.createSession(req));
+    }
+
+    @PutMapping("/seckill/sessions/{id}")
+    public Result<SeckillAdminSessionVO> updateSeckillSession(@PathVariable Long id,
+                                                              @Valid @RequestBody SeckillSessionRequest req) {
+        return Result.ok(seckillService.updateSession(id, req));
+    }
+
+    @PostMapping("/seckill/items/{itemId}/preheat")
+    public Result<Map<String, Object>> preheatSeckillItem(@PathVariable Long itemId) {
+        return Result.ok(seckillService.preheatByItem(itemId));
+    }
+
+    // ------------------------------------------------------------------ 风控黑名单
+
+    @GetMapping("/risk/blacklist")
+    public Result<List<String>> blacklist(@RequestParam(defaultValue = "USER") String type) {
+        return Result.ok(riskService.list(type));
+    }
+
+    @PostMapping("/risk/blacklist")
+    public Result<Void> addBlacklist(@Valid @RequestBody BlacklistRequest req) {
+        riskService.add(req.type(), req.value());
+        return Result.ok();
+    }
+
+    @DeleteMapping("/risk/blacklist")
+    public Result<Void> removeBlacklist(@RequestParam String type, @RequestParam String value) {
+        riskService.remove(type, value);
         return Result.ok();
     }
 
