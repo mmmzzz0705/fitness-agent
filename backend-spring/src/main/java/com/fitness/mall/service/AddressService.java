@@ -73,6 +73,13 @@ public class AddressService {
     }
 
     private void clearDefault(Long userId) {
+        // 先确认存在默认地址再 UPDATE：无条件 UPDATE 在无匹配行时会对 idx_address_user 加间隙锁，
+        // 多用户并发新增地址时互相阻塞并触发 InnoDB 死锁（压测发现）
+        Long defaults = addressMapper.selectCount(new LambdaQueryWrapper<MallAddress>()
+                .eq(MallAddress::getUserId, userId).eq(MallAddress::getIsDefault, 1));
+        if (defaults == null || defaults == 0) {
+            return;
+        }
         addressMapper.update(null, new LambdaUpdateWrapper<MallAddress>()
                 .eq(MallAddress::getUserId, userId).eq(MallAddress::getIsDefault, 1)
                 .set(MallAddress::getIsDefault, 0));

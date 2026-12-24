@@ -257,12 +257,14 @@ public class SeckillService {
 
         riskService.assertNotBlocked(userId, ip);
         MallProperties.RateLimit rl = properties.getSeckill().getRateLimit();
-        if (!stockSupport.allowRateLimit("user", String.valueOf(userId), 10_000L, rl.getUserPer10s())) {
-            throw new BusinessException(429, "操作过于频繁，请稍后再试");
-        }
-        if (ip != null && !ip.isBlank()
-                && !stockSupport.allowRateLimit("ip", ip, 10_000L, rl.getIpPer10s())) {
-            throw new BusinessException(429, "当前网络请求过于频繁，请稍后再试");
+        if (rl.isEnabled()) {
+            if (!stockSupport.allowRateLimit("user", String.valueOf(userId), 10_000L, rl.getUserPer10s())) {
+                throw new BusinessException(429, "操作过于频繁，请稍后再试");
+            }
+            if (ip != null && !ip.isBlank()
+                    && !stockSupport.allowRateLimit("ip", ip, 10_000L, rl.getIpPer10s())) {
+                throw new BusinessException(429, "当前网络请求过于频繁，请稍后再试");
+            }
         }
         if (properties.getSeckill().isCaptchaEnabled()) {
             captchaService.verify(req.captchaId(), req.captchaAnswer());

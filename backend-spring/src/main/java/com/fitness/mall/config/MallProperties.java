@@ -42,6 +42,8 @@ public class MallProperties {
 
     @Data
     public static class RateLimit {
+        /** 是否启用限流（压测时可关闭；生产保持 true） */
+        private boolean enabled = true;
         /** 每用户 10 秒内最多请求次数 */
         private int userPer10s = 5;
         /** 每 IP 10 秒内最多请求次数 */

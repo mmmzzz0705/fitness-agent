@@ -1,5 +1,11 @@
 server:
   port: 8080
+  tomcat:
+    threads:
+      max: ${SERVER_TOMCAT_THREADS_MAX:200}
+      min-spare: ${SERVER_TOMCAT_THREADS_MIN_SPARE:20}
+    accept-count: ${SERVER_TOMCAT_ACCEPT_COUNT:200}
+    max-connections: ${SERVER_TOMCAT_MAX_CONNECTIONS:8192}
 
 spring:
   application:
@@ -9,6 +15,9 @@ spring:
     username: root
     password: root123
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
   data:
     redis:
       host: localhost
@@ -73,10 +82,11 @@ fitness:
       normal-expire-minutes: 30
       seckill-expire-minutes: 5
     seckill:
-      captcha-enabled: false
+      captcha-enabled: ${MALL_SECKILL_CAPTCHA_ENABLED:false}
       rate-limit:
-        user-per-10s: 5
-        ip-per-10s: 50
+        enabled: ${MALL_SECKILL_RATE_LIMIT_ENABLED:true}
+        user-per-10s: ${MALL_SECKILL_USER_PER_10S:5}
+        ip-per-10s: ${MALL_SECKILL_IP_PER_10S:50}
     pay:
       mock-enabled: ${MALL_PAY_MOCK_ENABLED:true}
       wechat:

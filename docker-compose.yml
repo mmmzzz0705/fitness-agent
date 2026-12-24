@@ -62,6 +62,8 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      # 与 MySQL（TZ=Asia/Shanghai）及 seed 数据保持一致，避免 JVM 默认 UTC 导致 LocalDateTime.now() 与库内时间差 8 小时
+      TZ: Asia/Shanghai
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/fitness?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
@@ -74,6 +76,14 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-fitness}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-fitness123}
+      # 秒杀风控/限流：生产保持默认；压测时通过环境变量放宽（见 docs/LOADTEST.md）
+      MALL_SECKILL_CAPTCHA_ENABLED: ${MALL_SECKILL_CAPTCHA_ENABLED:-false}
+      MALL_SECKILL_RATE_LIMIT_ENABLED: ${MALL_SECKILL_RATE_LIMIT_ENABLED:-true}
+      MALL_SECKILL_USER_PER_10S: ${MALL_SECKILL_USER_PER_10S:-5}
+      MALL_SECKILL_IP_PER_10S: ${MALL_SECKILL_IP_PER_10S:-50}
+      # 线程池/连接池：压测时可调大（如 SERVER_TOMCAT_THREADS_MAX=400 DB_POOL_MAX=50）
+      SERVER_TOMCAT_THREADS_MAX: ${SERVER_TOMCAT_THREADS_MAX:-200}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
       # 商城支付：本地默认 mock 支付；接入微信支付 V3 时打开开关并注入商户参数
       MALL_PAY_MOCK_ENABLED: ${MALL_PAY_MOCK_ENABLED:-true}
       WECHAT_PAY_ENABLED: ${WECHAT_PAY_ENABLED:-false}
@@ -92,6 +102,7 @@ services:
     depends_on:
       - backend
     environment:
+      TZ: Asia/Shanghai
       SPRING_BASE_URL: http://backend:8080
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-fitness-internal-token-change-me}
       MYSQL_HOST: mysql
