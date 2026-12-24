@@ -458,10 +458,14 @@ PaymentService.handleSuccess(payNo, transactionId):
 
 | 文件 | 作用 |
 |---|---|
-| `prepare_seckill_test.py` | 注册/登录 1000 个压测用户（`loadtest_u0001`..），获取每个用户的 token + 动态 pathToken，生成 `users.csv`（`userId,token,pathToken,requestId`）；可选调用管理端预热接口 |
-| `mall-seckill.jmx` | JMeter 测试计划：线程组 1000 线程 / ramp-up 1s / 循环 1；CSV Data Set Config；HTTP Header Manager（JSON + Bearer）；Synchronizing Timer（集合点，1000）；HTTP POST 秒杀下单；响应断言（HTTP 200 且 `code` 为 0/业务码）；Summary/Aggregate Report |
-| `mall-normal-order.jmx` | 普通下单 200 并发（独立用户 + SKU 1004 库存 800） |
-| `verify_seckill.py` | 查询 MySQL/Redis 断言：`mall_order`（SECKILL）订单数=100、去重用户数=100、无用户重复；`mall_seckill_item.sold=100`；Redis `stock=0`；`Σmall_stock_flow(SECKILL_DEDUCT)=-100`；`mall_seckill_record` 无 RESERVED 残留；解析 JTL 输出 P99/吞吐/错误率 |
+| `run_loadtest.py` | 一键执行：准备数据 → 同 Docker 网络运行 JMeter 容器 → 验收，产出 JTL / HTML 报告 / 验收报告 |
+| `prepare_seckill_test.py` | 注册/登录 1000 个压测用户（`loadtest_u0001..`），创建管理员与独立秒杀场次（默认库存 100、限购 1）并预热，生成 `data/seckill-users.csv`（`userId,token,sessionId,itemId,pathToken,requestId`）与 `data/seckill-run.json` |
+| `prepare_normal_test.py` | 注册/登录 200 个压测用户并为每人准备收货地址，记录 SKU 初始库存，生成 `data/normal-users.csv` 与 `data/normal-run.json` |
+| `mall-seckill.jmx` | 线程组 1000 线程 / ramp-up 1s / 循环 1；CSV Data Set；HTTP Header Manager（JSON + Bearer）；Synchronizing Timer（集合点）；POST 秒杀下单；JSR223 断言（提取业务码/订单状态，400/409/429 视为预期业务结果，5xx 判失败）；Summary Report |
+| `mall-normal-order.jmx` | 普通下单 200 并发（独立用户 + SKU 1004） |
+| `verify_seckill.py` | 解析 JTL（成功率、响应码/业务码分布、P50/P95/P99、吞吐）+ MySQL/Redis 断言：订单数=100、去重用户=100、无用户重复、`sold=100`、Redis 库存=0、Redis 已购用户=100、`Σmall_stock_flow(SECKILL_DEDUCT)=-100`、无 `RESERVED`/`CANCELLED`、outbox 无残留、每个成功请求的异步结果 key 指向已生成订单 |
+| `verify_normal.py` | 解析 JTL + 断言：订单数=成功数、订单号可追溯、库存扣减=成功数×件数、流水合计一致、实付金额正确、无超卖、outbox 收敛 |
+| `lt_common.py` | 公共工具（HTTP、注册/登录、MySQL、内置极简 Redis RESP 客户端、分位数） |
 
 ### 14.3 执行步骤
 
@@ -469,28 +473,31 @@ PaymentService.handleSuccess(payNo, transactionId):
 # 1. 启动依赖（MySQL/Redis/RabbitMQ/backend）
 docker compose up -d mysql redis rabbitmq backend
 
-# 2. 准备 1000 个压测用户 + CSV，并预热秒杀活动 1（item 1，库存 100）
-agent-python/.venv/Scripts/python.exe scripts/loadtest/prepare_seckill_test.py
+# 2. 压测参数：放宽限流（1000 并发同 IP）并调大线程/连接池；生产默认值不变
+MALL_SECKILL_USER_PER_10S=1000 MALL_SECKILL_IP_PER_10S=100000 \
+DB_POOL_MAX=100 SERVER_TOMCAT_THREADS_MAX=1000 docker compose up -d backend
 
-# 3. JMeter 非 GUI 执行
-jmeter -n -t scripts/loadtest/mall-seckill.jmx -l scripts/loadtest/result.jtl -e -o scripts/loadtest/report
-
-# 4. 校验
-agent-python/.venv/Scripts/python.exe scripts/loadtest/verify_seckill.py --jtl scripts/loadtest/result.jtl
+# 3. 一键压测 + 验收（默认在 fitness-agent_default 网络内起临时 JMeter 容器，避免 Docker Desktop 端口转发失真）
+agent-python/.venv/Scripts/python.exe scripts/loadtest/run_loadtest.py seckill
+agent-python/.venv/Scripts/python.exe scripts/loadtest/run_loadtest.py normal
 ```
 
-压测时配置：`captcha-enabled=false`，限流阈值调高或关闭（`user-per-10s=1000` 等，通过环境变量/配置覆盖），生产默认值保持 5/10s。
+压测时配置：`captcha-enabled=false`、限流阈值抬高或 `MALL_SECKILL_RATE_LIMIT_ENABLED=false`（通过环境变量覆盖），生产默认值保持 5/10s。
+详细步骤、手动分步命令、常见问题见 [LOADTEST.md](LOADTEST.md)。
 
-### 14.4 验收指标
+### 14.4 验收指标（2026-12-24 实测结果）
 
-| 指标 | 目标 |
-|---|---|
-| 超卖 | 0（订单数 = 100，Redis 库存 = 0，sold = 100） |
-| 重复下单 | 0（同一 user 最多 1 条 record / 1 单） |
-| 成功率 | 恰好 100 个成功（QUEUED → CREATED），其余明确失败（库存不足/限流） |
-| P99 响应时间 | < 500ms |
-| 5xx | 0 |
-| 最终一致 | 压测结束后 30s 内 `RESERVED` 清零、outbox `PENDING` 清零、Redis/DB 对账一致 |
+| 指标 | 目标 | 实测 |
+|---|---|---|
+| 超卖 | 0（订单数 = 100，Redis 库存 = 0，sold = 100） | ✅ 订单 100、Redis 0、sold 100、流水 -100 |
+| 重复下单 | 0（同一 user 最多 1 条 record / 1 单） | ✅ 0 |
+| 成功率 | 恰好 100 个成功（QUEUED → CREATED），其余明确失败（库存不足/限流） | ✅ 100 成功 / 900 个 409 |
+| P99 响应时间 | < 500ms | ✅ 379ms（同网络容器执行；宿主机经 Docker Desktop 端口转发为 1871ms，见报告） |
+| 5xx | 0 | ✅ 0 |
+| 最终一致 | 压测结束后 30s 内 `RESERVED` 清零、outbox `PENDING` 清零、Redis/DB 对账一致 | ✅ 0s 收敛 |
+| 普通下单 200 并发 | 库存正确、无超卖 | ✅ 200/200，库存 600→400，流水 -200 |
+
+完整报告见 [LOADTEST-REPORT.md](LOADTEST-REPORT.md)。
 
 ---
 
@@ -525,7 +532,7 @@ agent-python/.venv/Scripts/python.exe scripts/loadtest/verify_seckill.py --jtl s
 | P2 订单与支付 | 结算试算、普通下单（DB 扣库存 + outbox 延迟关单）、取消、支付单、Mock 支付、支付回调、超时关单消费者、兜底扫描、退款、虚拟权益 | ✅ 已完成 |
 | P3 秒杀 | 场次/活动管理、预热、动态路径、验证码、限流、黑名单、Lua 预扣、异步建单消费者、对账任务、轮询结果 | ✅ 已完成 |
 | P4 前端 | 用户端 `/mall` 等页面 + 导航；`admin-vue` 独立项目 + Dockerfile/nginx + compose 服务 | ✅ 已完成 |
-| P5 压测验收 | JMeter 脚本、数据准备脚本、验收脚本、压测报告；真实微信 V3 配置切换文档 | 待做 |
+| P5 压测验收 | JMeter 脚本、数据准备脚本、验收脚本、压测报告；真实微信 V3 配置切换文档 | ✅ 已完成（[LOADTEST.md](LOADTEST.md)、[LOADTEST-REPORT.md](LOADTEST-REPORT.md)、[WECHAT-PAY-V3.md](WECHAT-PAY-V3.md)） |
 
 ---
 
@@ -539,10 +546,14 @@ fitness:
     freight: { fixed: 8.00, free-threshold: 99.00 }
     order: { normal-expire-minutes: 30, seckill-expire-minutes: 5 }
     seckill:
-      captcha-enabled: false
-      rate-limit: { user-per-10s: 5, ip-per-10s: 50 }
+      captcha-enabled: ${MALL_SECKILL_CAPTCHA_ENABLED:false}
+      rate-limit:
+        enabled: ${MALL_SECKILL_RATE_LIMIT_ENABLED:true}
+        user-per-10s: ${MALL_SECKILL_USER_PER_10S:5}
+        ip-per-10s: ${MALL_SECKILL_IP_PER_10S:50}
     pay:
       mock-enabled: ${MALL_PAY_MOCK_ENABLED:true}
+    # 另：server.tomcat.threads.max / spring.datasource.hikari.maximum-pool-size 支持 SERVER_TOMCAT_THREADS_MAX / DB_POOL_MAX 覆盖
       wechat:
         enabled: ${WECHAT_PAY_ENABLED:false}
         app-id / mch-id / api-v3-key / merchant-serial-no / private-key-path / notify-url
@@ -567,7 +578,14 @@ UPDATE `user` SET role = 'ADMIN' WHERE username = '你的用户名';
 | 429 | 限流（登录限流 / 秒杀限流） |
 | 500 | 系统异常（统一 `GlobalExceptionHandler` 记日志） |
 
-### 18.4 P1/P2 本地验证
+### 18.4 压测发现并修复的问题（P5）
+
+- **容器时区**：backend 容器 JVM 默认 UTC，`LocalDateTime.now()` 与 MySQL（`TZ=Asia/Shanghai`）差 8 小时，导致秒杀全部「尚未开始」、订单超时时间错位 → `docker-compose.yml` 为 backend/agent 增加 `TZ: Asia/Shanghai`。
+- **地址并发死锁**：`AddressService.clearDefault` 无条件 `UPDATE ... WHERE user_id=? AND is_default=1` 在无匹配行时对 `idx_address_user` 加间隙锁，多用户并发新增地址互相死锁 → 先 `selectCount` 确认存在默认地址再 UPDATE；补 `AddressServiceTest`。
+- **配置可调**：`fitness.mall.seckill.rate-limit.enabled`、`user-per-10s`、`ip-per-10s`、`captcha-enabled` 均支持环境变量覆盖；`server.tomcat.threads.*`、`spring.datasource.hikari.maximum-pool-size` 支持环境变量覆盖（压测/生产调优）。
+- **压测客户端位置**：Docker Desktop（Windows）`localhost` 端口转发在 1000 并发下叠加约 700ms 延迟，压测客户端放在同一 Docker 网络内执行（`run_loadtest.py` 默认）。
+
+### 18.5 P1/P2 本地验证
 
 ```bash
 # 1. 启动依赖与后端（首次会执行 V3/V4 迁移）

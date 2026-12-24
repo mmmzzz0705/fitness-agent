@@ -2,6 +2,9 @@
 backend-spring/target/
 *.class
 
+# Load test artifacts (users.csv 含 token，不入库)
+scripts/loadtest/data/
+
 # Node
 frontend-vue/node_modules/
 frontend-vue/dist/

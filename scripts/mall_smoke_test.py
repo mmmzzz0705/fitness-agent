@@ -99,7 +99,8 @@ def wait_until(fn, timeout=15, interval=0.5):
 def main():
     with httpx.Client(timeout=20) as c:
         print("== 0. 账号准备 ==")
-        user_token, user = login_or_register(c, "mall_user1")
+        # 每次冒烟用全新用户，保证「领券（每人限领 1 张）/ 首次下单」等断言可重复执行
+        user_token, user = login_or_register(c, "mall_u" + uuid.uuid4().hex[:8])
         admin_token, admin = login_or_register(c, "mall_admin1")
         promote_admin("mall_admin1")
         check("管理员账号 role=ADMIN", ok(c, "GET", "/auth/me", admin_token).get("role") == "ADMIN")
