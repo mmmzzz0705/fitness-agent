@@ -204,6 +204,21 @@ cd agent-python
 
 知识条目源文件在 `docs/data/fitness_kb/*.json`（字段：`id/category/title/content/keywords/source`），新增条目后重跑上面的脚本即可。
 
+## 商城（Mall）
+
+设计文档见 [docs/MALL-DESIGN.md](docs/MALL-DESIGN.md)。后端 P0–P2 已落地：商品/购物车/地址/优惠券、普通订单（主单 + 子单）、Mock 支付 + 微信支付 V3、超时关单（RabbitMQ 延迟队列 + 定时兜底）、退款、虚拟权益。
+
+- `docker compose up -d` 自动启动 RabbitMQ（5672，管理台 http://localhost:15672，默认 fitness / fitness123）
+- Flyway 自动执行 `V3__mall.sql`（表结构 + `user.role`）与 `V4__seed_mall.sql`（演示商品/秒杀场次/优惠券模板）
+- 管理员：先注册账号，再执行 `agent-python/.venv/Scripts/python.exe scripts/mall_make_admin.py <username>`
+- 端到端冒烟（P1+P2）：
+
+```bash
+agent-python/.venv/Scripts/python.exe scripts/mall_smoke_test.py
+```
+
+- 支付默认 `MALL_PAY_MOCK_ENABLED=true` 走 Mock 支付；接入微信支付 V3 时设置 `WECHAT_PAY_ENABLED=true` 及 `WECHAT_PAY_*` 环境变量（`docker-compose.yml` 已预留）
+
 ## 里程碑
 
 | 阶段 | 内容 | 状态 |

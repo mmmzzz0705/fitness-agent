@@ -16,6 +16,7 @@ public class User {
     private String passwordHash;
     private String nickname;
     private String avatarUrl;
+    private String role;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

@@ -44,6 +44,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setNickname(req.nickname() == null || req.nickname().isBlank()
                 ? req.username() : req.nickname());
+        user.setRole("USER");
         userMapper.insert(user);
         return buildAuthResponse(user);
     }
@@ -91,7 +92,7 @@ public class AuthService {
     }
 
     private UserVO toVO(User user) {
-        return new UserVO(user.getId(), user.getUsername(), user.getNickname(), user.getAvatarUrl());
+        return new UserVO(user.getId(), user.getUsername(), user.getNickname(), user.getAvatarUrl(), user.getRole());
     }
 
     private boolean isLocked(String lockKey) {

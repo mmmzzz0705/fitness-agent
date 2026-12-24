@@ -38,6 +38,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/health",
+                                "/api/v1/mall/pay/wechat/notify",
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // /internal/** 由 InternalTokenFilter 校验 X-Internal-Token
                         .requestMatchers("/internal/**").permitAll()
