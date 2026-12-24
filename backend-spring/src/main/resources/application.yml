@@ -13,6 +13,24 @@ spring:
     redis:
       host: localhost
       port: 6380
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:fitness}
+    password: ${SPRING_RABBITMQ_PASSWORD:fitness123}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 20
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000ms
+          multiplier: 2
+          max-interval: 10000ms
   jackson:
     time-zone: Asia/Shanghai
   flyway:
@@ -47,3 +65,25 @@ fitness:
     token: fitness-internal-token-change-me
   agent:
     base-url: http://localhost:8000
+  mall:
+    freight:
+      fixed: 8.00
+      free-threshold: 99.00
+    order:
+      normal-expire-minutes: 30
+      seckill-expire-minutes: 5
+    seckill:
+      captcha-enabled: false
+      rate-limit:
+        user-per-10s: 5
+        ip-per-10s: 50
+    pay:
+      mock-enabled: ${MALL_PAY_MOCK_ENABLED:true}
+      wechat:
+        enabled: ${WECHAT_PAY_ENABLED:false}
+        app-id: ${WECHAT_PAY_APP_ID:}
+        mch-id: ${WECHAT_PAY_MCH_ID:}
+        api-v3-key: ${WECHAT_PAY_API_V3_KEY:}
+        merchant-serial-no: ${WECHAT_PAY_MERCHANT_SERIAL_NO:}
+        private-key-path: ${WECHAT_PAY_PRIVATE_KEY_PATH:}
+        notify-url: ${WECHAT_PAY_NOTIFY_URL:}

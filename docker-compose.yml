@@ -27,6 +27,23 @@ services:
     ports:
       - "127.0.0.1:6380:6379"
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: fitness-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-fitness}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-fitness123}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   qdrant:
     image: qdrant/qdrant:latest
     container_name: fitness-qdrant
@@ -42,6 +59,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/fitness?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: root
@@ -51,6 +70,19 @@ services:
       FITNESS_AGENT_BASE_URL: http://agent:8000
       FITNESS_INTERNAL_TOKEN: ${INTERNAL_TOKEN:-fitness-internal-token-change-me}
       FITNESS_JWT_SECRET: ${JWT_SECRET:-fitness-agent-jwt-secret-change-me-in-production-0123456789}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-fitness}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-fitness123}
+      # 商城支付：本地默认 mock 支付；接入微信支付 V3 时打开开关并注入商户参数
+      MALL_PAY_MOCK_ENABLED: ${MALL_PAY_MOCK_ENABLED:-true}
+      WECHAT_PAY_ENABLED: ${WECHAT_PAY_ENABLED:-false}
+      WECHAT_PAY_APP_ID: ${WECHAT_PAY_APP_ID:-}
+      WECHAT_PAY_MCH_ID: ${WECHAT_PAY_MCH_ID:-}
+      WECHAT_PAY_API_V3_KEY: ${WECHAT_PAY_API_V3_KEY:-}
+      WECHAT_PAY_MERCHANT_SERIAL_NO: ${WECHAT_PAY_MERCHANT_SERIAL_NO:-}
+      WECHAT_PAY_PRIVATE_KEY_PATH: ${WECHAT_PAY_PRIVATE_KEY_PATH:-}
+      WECHAT_PAY_NOTIFY_URL: ${WECHAT_PAY_NOTIFY_URL:-}
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -91,3 +123,4 @@ services:
 volumes:
   mysql-data:
   qdrant-data:
+  rabbitmq-data:
