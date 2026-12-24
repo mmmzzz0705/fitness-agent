@@ -64,3 +64,18 @@ jobs:
       - name: Build frontend
         working-directory: frontend-vue
         run: npm run build
+
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: admin-vue/package-lock.json
+      - name: Build admin frontend
+        working-directory: admin-vue
+        run: |
+          npm ci
+          npm run build

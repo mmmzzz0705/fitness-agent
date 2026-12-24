@@ -66,6 +66,7 @@ import LogoMark from '../components/LogoMark.vue'
 import {
   LayoutDashboard, Dumbbell, ClipboardList, LibraryBig, Apple, Scale,
   ChartNoAxesCombined, Sparkles, LogOut, CalendarDays, ArrowRight,
+  Store, Zap, ShoppingCart, Package,
 } from 'lucide-vue-next'
 
 const NAV = [
@@ -76,6 +77,10 @@ const NAV = [
   { to: '/diet', label: '饮食', icon: Apple },
   { to: '/metrics', label: '指标', icon: Scale },
   { to: '/stats', label: '统计', icon: ChartNoAxesCombined },
+  { to: '/mall', label: '商城', icon: Store },
+  { to: '/seckill', label: '秒杀', icon: Zap },
+  { to: '/cart', label: '购物车', icon: ShoppingCart },
+  { to: '/orders', label: '订单', icon: Package },
 ]
 
 const MOBILE_NAV = [
@@ -85,6 +90,7 @@ const MOBILE_NAV = [
   { to: '/exercises', label: '动作', icon: LibraryBig },
   { to: '/diet', label: '饮食', icon: Apple },
   { to: '/coach', label: '教练', icon: Sparkles },
+  { to: '/mall', label: '商城', icon: Store },
 ]
 
 const PAGE_META = {
@@ -96,6 +102,12 @@ const PAGE_META = {
   metrics: { label: '指标', icon: Scale },
   stats: { label: '统计', icon: ChartNoAxesCombined },
   coach: { label: 'AI 教练', icon: Sparkles },
+  mall: { label: '商城', icon: Store },
+  seckill: { label: '秒杀', icon: Zap },
+  cart: { label: '购物车', icon: ShoppingCart },
+  checkout: { label: '确认订单', icon: ShoppingCart },
+  orders: { label: '订单', icon: Package },
+  entitlements: { label: '我的权益', icon: Package },
 }
 
 const route = useRoute()

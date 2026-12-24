@@ -116,6 +116,14 @@ services:
     ports:
       - "8088:80"
 
+  admin-vue:
+    build: ./admin-vue
+    container_name: fitness-admin
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8089:80"
+
 # Ollama 使用本机已安装实例（默认 11434），不放进 compose。
 # 启动前先运行：ollama serve 且已拉取 embedding 模型（如 ollama pull bge-m3）
 # 首次全栈启动后需构建向量库：docker compose exec agent python -c "..." 或在宿主机执行 scripts/build_rag.py

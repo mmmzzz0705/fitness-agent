@@ -5,6 +5,8 @@ backend-spring/target/
 # Node
 frontend-vue/node_modules/
 frontend-vue/dist/
+admin-vue/node_modules/
+admin-vue/dist/
 npm-debug.log*
 
 # Python

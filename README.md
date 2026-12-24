@@ -218,6 +218,8 @@ agent-python/.venv/Scripts/python.exe scripts/mall_smoke_test.py
 ```
 
 - 支付默认 `MALL_PAY_MOCK_ENABLED=true` 走 Mock 支付；接入微信支付 V3 时设置 `WECHAT_PAY_ENABLED=true` 及 `WECHAT_PAY_*` 环境变量（`docker-compose.yml` 已预留）
+- 秒杀：管理端 `admin-vue` 配置场次并「预热」（写入 Redis 库存 + 生成动态路径），用户端 `/seckill` 抢购；压测前可在 `application.yml` 关闭 `fitness.mall.seckill.captcha-enabled`
+- 管理后台 `admin-vue`：独立 Vue3 + Element Plus 项目，`docker compose up -d --build admin-vue` 后访问 http://localhost:8089（账号需先 `mall_make_admin.py` 提升为 ADMIN）
 
 ## 里程碑
 

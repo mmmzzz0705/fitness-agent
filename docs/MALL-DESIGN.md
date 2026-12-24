@@ -523,8 +523,8 @@ agent-python/.venv/Scripts/python.exe scripts/loadtest/verify_seckill.py --jtl s
 | P0 基础 | 设计文档、`V3/V4` 迁移、compose RabbitMQ、application.yml、pom 依赖、枚举、`MallProperties`、Redis key、Lua 脚本、MQ 拓扑 | ✅ 本次完成 |
 | P1 商品与购物 | 实体/Mapper、商品/分类/SKU 查询（缓存）、购物车、地址、优惠券领取/查询、admin 商品/分类/券 CRUD、`AdminRoleInterceptor`、`UserVO.role` | ✅ 已完成 |
 | P2 订单与支付 | 结算试算、普通下单（DB 扣库存 + outbox 延迟关单）、取消、支付单、Mock 支付、支付回调、超时关单消费者、兜底扫描、退款、虚拟权益 | ✅ 已完成 |
-| P3 秒杀 | 场次/活动管理、预热、动态路径、验证码、限流、黑名单、Lua 预扣、异步建单消费者、对账任务、轮询结果 | 待做 |
-| P4 前端 | 用户端 `/mall` 等页面 + 导航；`admin-vue` 独立项目 + Dockerfile/nginx + compose 服务 | 待做 |
+| P3 秒杀 | 场次/活动管理、预热、动态路径、验证码、限流、黑名单、Lua 预扣、异步建单消费者、对账任务、轮询结果 | ✅ 已完成 |
+| P4 前端 | 用户端 `/mall` 等页面 + 导航；`admin-vue` 独立项目 + Dockerfile/nginx + compose 服务 | ✅ 已完成 |
 | P5 压测验收 | JMeter 脚本、数据准备脚本、验收脚本、压测报告；真实微信 V3 配置切换文档 | 待做 |
 
 ---
@@ -583,4 +583,4 @@ agent-python/.venv/Scripts/python.exe scripts/mall_make_admin.py <你的用户�
 实现备注：
 - 支付成功统一由 `PaymentSuccessHandler`（CAS 幂等）处理，Mock 支付 / 微信回调 / 主动查单三路共用；
 - 微信 V3 未配置（`WECHAT_PAY_ENABLED=false`）时不初始化 SDK，不会在启动时访问微信服务器；
-- 秒杀（P3）尚未实现，`mall.order.create.queue` 暂无消费者，`MallSweepJob` 当前只做超时关单兜底。
+- 秒杀（P3）已实现：`SeckillOrderConsumer` 消费 `mall.order.create.queue`，`MallSweepJob` 额外做秒杀对账；秒杀订单取消/退款走 Lua 回补活动库存。

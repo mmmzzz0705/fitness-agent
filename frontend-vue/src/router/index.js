@@ -14,6 +14,14 @@ const Metrics = () => import('../views/Metrics.vue')
 const Stats = () => import('../views/Stats.vue')
 const Coach = () => import('../views/Coach.vue')
 const NotFound = () => import('../views/NotFound.vue')
+const Mall = () => import('../views/Mall.vue')
+const MallProduct = () => import('../views/MallProduct.vue')
+const Seckill = () => import('../views/Seckill.vue')
+const Cart = () => import('../views/Cart.vue')
+const Checkout = () => import('../views/Checkout.vue')
+const Orders = () => import('../views/Orders.vue')
+const OrderDetail = () => import('../views/OrderDetail.vue')
+const Entitlements = () => import('../views/Entitlements.vue')
 
 const routes = [
   { path: '/login', component: Login },
@@ -33,6 +41,14 @@ const routes = [
       { path: 'metrics', component: Metrics },
       { path: 'stats', component: Stats },
       { path: 'coach', component: Coach },
+      { path: 'mall', component: Mall },
+      { path: 'mall/product/:id', component: MallProduct },
+      { path: 'seckill', component: Seckill },
+      { path: 'cart', component: Cart },
+      { path: 'checkout', component: Checkout },
+      { path: 'orders', component: Orders },
+      { path: 'orders/:orderNo', component: OrderDetail },
+      { path: 'entitlements', component: Entitlements },
     ],
   },
   { path: '/:pathMatch(.*)*', component: NotFound },
